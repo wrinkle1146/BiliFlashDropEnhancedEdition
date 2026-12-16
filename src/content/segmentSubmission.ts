@@ -36,6 +36,7 @@ import { defaultPreviewTime } from "../utils/constants";
 import { checkCidReplacement } from "./cidReplacement";
 import { removePageCidMap } from "../utils/exporter";
 import { getErrorMessage, getFormattedTime } from "../utils/formating";
+import { extensionUserAgent } from "../utils/extensionIdentity";
 import { getHash, getVideoIDHash, HashedValue } from "../utils/hash";
 import { getCidMapFromWindow } from "../utils/injectedScriptMessageUtils";
 import { logUiLifecycle } from "../utils/logger";
@@ -970,7 +971,7 @@ export async function sendSubmitMessage(): Promise<boolean> {
         userID: Config.config.userID,
         segments: contentState.sponsorTimesSubmitting,
         videoDuration: getVideo()?.duration,
-        userAgent: `${chrome.runtime.id}/v${chrome.runtime.getManifest().version}`,
+        userAgent: extensionUserAgent(),
     });
 
     if (response.status === 200) {

@@ -4,6 +4,7 @@ import { getEffectiveServers, getServerMetadata } from "../config/serverPreferen
 import { SERVER_ROUTER_STORAGE_KEY } from "../config/serverConfig";
 import { readResponseText } from "./readResponseText";
 import { objectToURI } from "../utils/";
+import { extensionVersion } from "../utils/extensionIdentity";
 import { ServerRouter } from "./serverRouter";
 import type { ServerRouterState } from "./serverRouter";
 import type { RequestClientOptions } from "./type/requestType";
@@ -26,12 +27,10 @@ export async function sendRealRequestToCustomServer(
 
     const requestHeaders: Record<string, string> = {
         ...headers,
+        "X-EXT-VERSION": extensionVersion(),
     };
     if (data) {
         requestHeaders["Content-Type"] = "application/json";
-    }
-    if (Object.keys(headers).length > 0) {
-        requestHeaders["X-EXT-VERSION"] = chrome.runtime.getManifest().version;
     }
 
     const response = await fetch(url, {

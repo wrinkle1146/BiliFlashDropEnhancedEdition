@@ -1,5 +1,6 @@
 import Config from "../config";
 import { NewVideoID, PortVideo, YTID } from "../types";
+import { extensionUserAgent } from "../utils/extensionIdentity";
 import { getHash } from "../utils/hash";
 import { parseBvidAndCidFromVideoId } from "../utils/videoIdUtils";
 import { FetchResponse } from "./type/requestType";
@@ -37,7 +38,7 @@ export async function postPortVideo(videoId: NewVideoID, ytbID: YTID, duration: 
         ytbID,
         biliDuration: duration,
         userID: Config.config.userID,
-        userAgent: `${chrome.runtime.id}/v${chrome.runtime.getManifest().version}`,
+        userAgent: extensionUserAgent(),
     });
     if (response?.ok) {
         return JSON.parse(response.responseText) as PortVideo;

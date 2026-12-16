@@ -161,7 +161,7 @@ test("@real @local-server submits a recorded segment to the configured local ser
     expect(Number(storedSegment.videoDuration)).toBeCloseTo(videoDuration, 0);
     // SponsorBlockServer currently keeps the upstream YouTube service value for Bilibili records.
     expect(storedSegment.service).toBe("YouTube");
-    expect(storedSegment.userAgent).toMatch(/\/v\d+\.\d+\.\d+$/);
+    expect(storedSegment.userAgent).toMatch(/\/v\d+\.\d+\.\d+-ee$/);
 
     await testInfo.attach("local-server-submission", {
         body: Buffer.from(

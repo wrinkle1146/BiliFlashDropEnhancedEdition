@@ -63,7 +63,7 @@ test("clientOptions 不进入请求体或请求头，原有缓存参数继续生
         body: JSON.stringify(body),
         headers: {
             "X-Test": "header", "X-SKIP-CACHE": "1", "cache-control": "no-cache",
-            "Content-Type": "application/json", "X-EXT-VERSION": "test",
+            "Content-Type": "application/json", "X-EXT-VERSION": "test-ee",
         },
     });
     expect(Object.keys(fetchMock.mock.calls[0][1].headers).sort()).toEqual([
@@ -82,7 +82,7 @@ test("GET 查询参数只包含请求数据", async () => {
     });
     expect(fetchMock.mock.calls[0][0]).toBe("https://primary.test/api/query?userID=test");
     expect(fetchMock.mock.calls[0][1].body).toBeNull();
-    expect(fetchMock.mock.calls[0][1].headers).toEqual({});
+    expect(fetchMock.mock.calls[0][1].headers).toEqual({ "X-EXT-VERSION": "test-ee" });
 });
 
 test("Retry-After is returned to CID cooldown handling", async () => {
