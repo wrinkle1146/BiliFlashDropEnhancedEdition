@@ -156,11 +156,11 @@
         "message": "Expand stacked notices"
     },
     "fullName": {
-        "message": "BiliFlashDrop",
+        "message": "BiliFlashDropEnhancedEdition",
         "description": "Name of the extension."
     },
     "shortName": {
-        "message": "BiliFlashDrop"
+        "message": "BiliFlashDrop EE"
     },
     "Description": {
         "message": "Skip sponsors, intros, outros, and reminders on Bilibili videos automatically, or jump straight to highlights.",
@@ -269,7 +269,7 @@
         "message": "Clear Segments"
     },
     "openPopup": {
-        "message": "Open BiliFlashDrop Popup"
+        "message": "Open BiliFlashDropEnhancedEdition Popup"
     },
     "closePopup": {
         "message": "Close Popup"
@@ -429,7 +429,7 @@
         "message": "Make All Skip Notices Semi-Transparent"
     },
     "longDescription": {
-        "message": "BiliFlashDrop helps you skip sponsor segments, intros, outros, subscription reminders, and other annoying parts of Bilibili videos. It is a crowdsourced browser extension that lets anyone submit the start and end times of sponsors and other segments in videos. Once one person submits this information, everyone else with this extension skips right over those segments. You can also skip non-music sections in music videos.",
+        "message": "BiliFlashDropEnhancedEdition helps you skip sponsor segments, intros, outros, subscription reminders, and other annoying parts of Bilibili videos. It is a crowdsourced browser extension that lets anyone submit the start and end times of sponsors and other segments in videos. Once one person submits this information, everyone else with this extension skips right over those segments. You can also skip non-music sections in music videos.",
         "description": "Full description of the extension on the store pages."
     },
     "website": {
@@ -706,10 +706,10 @@
         "message": "The following submissions are shorter than your minimum duration option. This means they may already have been submitted and were simply ignored by that setting. Are you sure you want to submit?"
     },
     "customServerAddress": {
-        "message": "BiliFlashDrop Server Address"
+        "message": "BiliFlashDropEnhancedEdition Server Address"
     },
     "customServerAddressDescription": {
-        "message": "The server address used by BiliFlashDrop.\nChanging this is not recommended unless you host your own server."
+        "message": "The server address used by BiliFlashDropEnhancedEdition.\nChanging this is not recommended unless you host your own server."
     },
     "mirrorServerAddresses": {
         "message": "Mirror Addresses"
@@ -2973,7 +2973,7 @@
         "message": "Reset"
     },
     "contribPageTitle": {
-        "message": "My Contributions · BiliFlashDrop"
+        "message": "My Contributions · BiliFlashDropEnhancedEdition"
     },
     "contribTitle": {
         "message": "My Contributions"
@@ -2982,10 +2982,10 @@
         "message": "View submission history, total skips, and time saved."
     },
     "contribBrandName": {
-        "message": "BiliFlashDrop"
+        "message": "BiliFlashDropEnhancedEdition"
     },
     "contribFooterText": {
-        "message": "BiliFlashDrop · My Contributions"
+        "message": "BiliFlashDropEnhancedEdition · My Contributions"
     },
     "contribNavAria": {
         "message": "Page navigation"
@@ -3693,7 +3693,7 @@
         "message": "Clear saved WebDAV server URL and credentials on this device? (Cloud files will not be deleted.)"
     },
     "wrappedPageTitle": {
-        "message": "$1 Year in Review · BiliFlashDrop"
+        "message": "$1 Year in Review · BiliFlashDropEnhancedEdition"
     },
     "wrappedHeading": {
         "message": "Your $1 in skips"

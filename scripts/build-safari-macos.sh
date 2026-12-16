@@ -9,8 +9,8 @@ if ! command -v xcrun >/dev/null 2>&1; then
     exit 1
 fi
 
-APP_NAME="${BSB_SAFARI_APP_NAME:-BiliFlashDrop}"
-BUNDLE_ID="${BSB_SAFARI_BUNDLE_ID:-top.nkbe.BiliFlashDrop}"
+APP_NAME="${BSB_SAFARI_APP_NAME:-BiliFlashDropEnhancedEdition}"
+BUNDLE_ID="${BSB_SAFARI_BUNDLE_ID:-top.nkbe.BiliFlashDropEnhancedEdition}"
 PROJECT_DIR="${BSB_SAFARI_PROJECT_DIR:-safari}"
 
 npm run build:safari

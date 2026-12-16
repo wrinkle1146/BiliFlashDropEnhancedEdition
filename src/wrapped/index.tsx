@@ -152,7 +152,7 @@ function App() {
         <header className="topbar">
             <div className="brand">
                 <img src="../icons/IconSponsorBlocker.svg" alt="" width="28" height="28" />
-                <span>{ct("fullName", "我将如闪电般空降")}</span>
+                <span>{ct("fullName", "我将如闪电般空降EE")}</span>
             </div>
             <label className="wrapped-year">
                 <span>{ct("wrappedYearLabel", "年份")}</span>

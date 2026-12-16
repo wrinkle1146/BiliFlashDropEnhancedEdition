@@ -430,7 +430,7 @@ function App() {
         setBarColors(Config.config.barTypes);
         document.documentElement.dataset.theme = Config.config.darkMode ? "dark" : "light";
         document.documentElement.lang = uiLocaleTag();
-        document.title = ct("contribPageTitle", "我的贡献 · 我将如闪电般空降");
+        document.title = ct("contribPageTitle", "我的贡献 · 我将如闪电般空降EE");
     }, []);
 
     React.useEffect(() => {
@@ -636,7 +636,7 @@ function App() {
             <header className="topbar">
                 <div className="brand">
                     <img src="../icons/IconSponsorBlocker64px.png" alt="" />
-                    <span>{ct("contribBrandName", "我将如闪电般空降")}</span>
+                    <span>{ct("contribBrandName", "我将如闪电般空降EE")}</span>
                     <span className={serverBadge.className}>{serverBadge.text}</span>
                 </div>
                 <nav className="page-links" aria-label={ct("contribNavAria", "页面导航")}>
@@ -938,7 +938,7 @@ function App() {
                 </div>
             )}
 
-            <footer>{ct("contribFooterText", "我将如闪电般空降 · 我的贡献")}</footer>
+            <footer>{ct("contribFooterText", "我将如闪电般空降EE · 我的贡献")}</footer>
         </main>
     );
 }

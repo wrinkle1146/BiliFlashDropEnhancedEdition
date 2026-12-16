@@ -156,11 +156,11 @@
         "message": "展开堆叠的提示"
     },
     "fullName": {
-        "message": "我将如闪电般空降",
+        "message": "我将如闪电般空降EE",
         "description": "Name of the extension."
     },
     "shortName": {
-        "message": "我将如闪电般空降"
+        "message": "我将如闪电般空降EE"
     },
     "Description": {
         "message": "恰饭？桌子都给你掀了(/= _ =)/~┴┴ 带你精准空降到赞助广告结束或者高能时刻，自动跳过视频中的赞助广告、订阅提醒等片段。你也可以亲自标记视频中的广告并上传，所有人都会从您的贡献中受益。",
@@ -2974,7 +2974,7 @@
         "message": "重置"
     },
     "contribPageTitle": {
-        "message": "我的贡献 · 我将如闪电般空降"
+        "message": "我的贡献 · 我将如闪电般空降EE"
     },
     "contribTitle": {
         "message": "我的贡献"
@@ -2983,10 +2983,10 @@
         "message": "查看提交记录、累计跳过与节省时长。"
     },
     "contribBrandName": {
-        "message": "我将如闪电般空降"
+        "message": "我将如闪电般空降EE"
     },
     "contribFooterText": {
-        "message": "我将如闪电般空降 · 我的贡献"
+        "message": "我将如闪电般空降EE · 我的贡献"
     },
     "contribNavAria": {
         "message": "页面导航"
@@ -3694,7 +3694,7 @@
         "message": "确认清除本机保存的 WebDAV 地址与凭据？（云端已备份的文件不会被删除。）"
     },
     "wrappedPageTitle": {
-        "message": "$1 年度回顾 · 我将如闪电般空降"
+        "message": "$1 年度回顾 · 我将如闪电般空降EE"
     },
     "wrappedHeading": {
         "message": "你的 $1 空降回顾"
