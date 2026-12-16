@@ -1,38 +1,34 @@
 <div align="center">
-  <a href="https://github.com/BilibiliSponsorBlock/plugin">
-    <img src="public/icons/LogoSponsorBlocker.svg" width="180" height="180" alt="BiliFlashDrop Logo" />
+  <a href="https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition">
+    <img src="public/icons/LogoSponsorBlocker.svg" width="180" height="180" alt="BiliFlashDropEnhancedEdition Logo" />
   </a>
 
-  <h1>我将如闪电般空降 (BiliFlashDrop)</h1>
+  <h1>BiliFlashDropEnhancedEdition</h1>
+  <p><strong>我将如闪电般空降 · 端侧 AI 增强版</strong></p>
 
   <p>
     <strong>恰饭？桌子都给你掀了 (/= _ =)/~┴┴</strong><br />
-    基于众包标注的 B 站精准空降扩展，自动跳过赞助广告、片头片尾与一键三连提醒，直达高能时刻。
+    在 BiliFlashDrop 社区众包精准空降的基础上，内置纯本地浏览器端侧 AI 字幕恰饭检测——即使新视频、冷门视频尚无社区标注，也能离线识别并自动跳过推广片段。
   </p>
 
   <p>
-    <a href="https://chromewebstore.google.com/detail/bpheenkkpfbnibpaigfbpgpdgegicnlk">
-      <img src="https://img.shields.io/chrome-web-store/v/bpheenkkpfbnibpaigfbpgpdgegicnlk?style=flat-square&label=Chrome%20Web%20Store" alt="Chrome Web Store" />
-    </a>
-    <a href="https://microsoftedge.microsoft.com/addons/detail/cijfppphclkccmodoeibogbfdmheojae">
-      <img src="https://img.shields.io/badge/dynamic/json?url=https://microsoftedge.microsoft.com/addons/getproductdetailsbycrxid/cijfppphclkccmodoeibogbfdmheojae&query=$.version&prefix=v&style=flat-square&label=Edge%20Add-ons&color=green" alt="Microsoft Edge Add-ons" />
-    </a>
-    <a href="https://github.com/BilibiliSponsorBlock/plugin/actions/workflows/ci.yml">
-      <img src="https://img.shields.io/github/actions/workflow/status/BilibiliSponsorBlock/plugin/ci.yml?style=flat-square&label=CI" alt="CI Status" />
+    <a href="https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition/actions/workflows/ci.yml">
+      <img src="https://img.shields.io/github/actions/workflow/status/wrinkle1146/BiliFlashDropEnhancedEdition/ci.yml?style=flat-square&label=CI" alt="CI Status" />
     </a>
     <a href="LICENSE">
-      <img src="https://img.shields.io/github/license/BilibiliSponsorBlock/plugin?style=flat-square" alt="LICENSE" />
+      <img src="https://img.shields.io/github/license/wrinkle1146/BiliFlashDropEnhancedEdition?style=flat-square&label=LICENSE" alt="LICENSE" />
     </a>
-    <a href="https://t.me/ReBiliSponsorBlock">
-      <img src="https://img.shields.io/badge/Telegram-@ReBiliSponsorBlock-2CA5E0?style=flat-square&logo=telegram&logoColor=white" alt="Telegram Channel" />
+    <a href="https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition/releases">
+      <img src="https://img.shields.io/github/v/release/wrinkle1146/BiliFlashDropEnhancedEdition?include_prereleases&style=flat-square&label=Release" alt="Release" />
     </a>
   </p>
 
   <p>
-    <a href="#安装">快速安装</a> ·
-    <a href="#核心功能">核心功能</a> ·
-    <a href="#api-与隐私政策">节点与隐私</a> ·
-    <a href="#问题反馈">问题反馈</a> ·
+    <a href="#核心能力">核心能力</a> ·
+    <a href="#端侧-ai-恰饭检测增强版特性">端侧 AI 特性</a> ·
+    <a href="#安装与浏览器兼容性">安装与兼容性</a> ·
+    <a href="#从源码构建与测试">源码构建</a> ·
+    <a href="#api-与隐私说明">节点与隐私</a> ·
     <a href="#致谢与声明">致谢与声明</a>
   </p>
 
@@ -41,82 +37,121 @@
 
 ## 简介
 
-**BiliFlashDrop（我将如闪电般空降）** 移植自开源项目 [SponsorBlock](https://github.com/ajayyy/SponsorBlock)，在保留原版成熟交互与界面习惯的基础上，针对中文视频网站进行了深度适配。
+**BiliFlashDropEnhancedEdition** 是基于开源社区项目 [BiliFlashDrop（BilibiliSponsorBlock/plugin）](https://github.com/BilibiliSponsorBlock/plugin) 独立维护的增强分支（追溯上游 [SponsorBlock](https://github.com/ajayyy/SponsorBlock)）。
 
-所有跳过与空降片段均来自社区用户的众包标注——你既可以享受“无中断”的流畅观影体验，也可以随时提交自己的标注，为空降指挥部添砖加瓦。
+在完整保留上游众包空降、规则引擎、搬运视频联动与 WebDAV 云备份等特性的同时，本分支新增了**纯端侧、离线可用的 B 站字幕恰饭片段检测**功能（基于自微调 [`mmBERT-small`](https://huggingface.co/wrinkle1146/BSB-Subtitle-Sponsor-Detector) ONNX 模型）：字幕解析与神经网络推理**全部在你的本地浏览器完成**，不依赖云端推理接口。
 
 > [!TIP]
-> **立即体验**：安装插件后，可前往[示例视频（BV1bY4y1v7Mb）](https://www.bilibili.com/video/BV1bY4y1v7Mb/)实测精准空降效果。
+> **立即体验**：
+> - 众包空降：安装后前往[示例视频（BV1bY4y1v7Mb）](https://www.bilibili.com/video/BV1bY4y1v7Mb/)即可测试精准空降效果。
+> - 端侧 AI：默认关闭；可在 **扩展设置 → 实验性功能 / 端侧 AI** 中下载或导入本地模型权重并启用。
 
-## 核心功能
+## 核心能力
+
+### 端侧 AI 恰饭检测（增强版特性）
+
+- **100% 本地推理，零字幕上传**：使用本地微调的 `mmBERT-small`（0.14B）Token Classification 模型在浏览器 Dedicated Worker 内推理 B 站 CC / AI 字幕，支持完全离线检测。
+- **多量化权重 & 硬件自适应**：
+  - 支持 `q4f16`（~103 MB，独显 WebGPU 首选）、`fp16`（~282 MB，Apple Silicon Metal WebGPU 首选且兼顾 WASM）、`int8`（~171 MB，多线程 WASM SIMD 首选）与 `fp32`（~563 MB）。
+  - **Chrome / Chromium / Edge（113+）**：通过 MV3 `offscreen` 配合 `COOP same-origin` + `COEP credentialless`，同时支持 **WebGPU** 与 **多线程 WASM SIMD（`SharedArrayBuffer`）** 推理回退。
+  - **Firefox（桌面端 WebGPU）与 macOS Safari（实验性 WebGPU）**：基于 MV2 `inline-worker` 直驱 WebGPU，内置非持久后台长连保活（Keepalive）与分片断点续跑，遇到后台回收可自动恢复。
+- **灵活策略与精细控制**：
+  - 三种触发时机：**线上无赞助片段时兜底（`fallback`）**、**总是补充检测（`always`）**、**仅本地离线检测（`offlineOnly`）**；刷新优先尊重社区线上片段。
+  - 可调灵敏度（保守 / 均衡 / 激进）、切窗重叠长度（`128 / 256 / 384 / 512`）、动态尾窗优化，以及独立于社区片段的跳过策略。
+- **模型仓库与离线分发友好**：支持 `ModelScope`、`HF-Mirror`、`Hugging Face` 与自定义 HTTP 镜像流式下载到 Cache Storage，也支持本地目录 / 散文件离线导入导出、一键自检与多权重 × 多后端硬件跑分。
+- **与社区数据严格隔离**：AI 生成的片段标记为 `SponsorSourceType.LocalAI`，带有专属进度条样式、置信度悬停提示与 `[AI]` 浮窗（支持一键忽略或转存为待提交片段），**绝不触发社区投票、遥测上报或污染本地 downvote 记录**。
+
+> 详细架构与实测数据请参阅 [docs/local-ai-sponsor-detection.md](docs/local-ai-sponsor-detection.md)。
+
+### 继承自上游 BiliFlashDrop 的基础能力
 
 - **多类型片段自动处理**：支持跳过赞助广告（恰饭）、开场/结尾动画、一键三连提醒等片段，或直接空降到高能时刻。
+- **规则引擎驱动跳过**：内置规则引擎与可视化规则设置，精细控制不同类别片段的自动跳过、倍速快进、手动提示、静音或仅高亮行为。
 - **搬运视频联动 SponsorBlock**：支持绑定原视频信息，自动从原版 SponsorBlock 数据库拉取对应片段。
-- **灵活的跳过规则引擎**：内置可定制的跳过策略，按需控制不同类别片段的自动跳过、手动提示或仅高亮行为。
 - **快捷键与贡献统计**：支持自定义操作快捷键，并提供个人贡献统计面板，记录你为空降指挥部节省的时间。
-- **WebDAV 云端备份**：支持将同步设置、本地 UP 主片头规则与自定义提示音备份至坚果云、Nextcloud、Alist、NAS 等 WebDAV 服务并预览恢复，默认不上传匿名 User ID。
-- **中文体验深度优化**：专注简体中文与繁体中文界面及本地使用习惯。
+- **WebDAV 云端备份**：支持将同步设置、本地 UP 主片头规则与自定义提示音备份至坚果云、Nextcloud、Alist、NAS 等 WebDAV 服务并预览恢复。
+- **中文体验深度优化**：针对简体中文、繁体中文界面、弹幕空降及 B 站播放器交互深度适配。
 
-## 安装
+## 安装与浏览器兼容性
 
-| 浏览器 | 支持版本 | 安装方式 |
-| --- | --- | --- |
-| **Chrome / Chromium 系** | 102+ | 前往 [Chrome Web Store](https://chromewebstore.google.com/detail/bpheenkkpfbnibpaigfbpgpdgegicnlk) |
-| **Microsoft Edge** | 102+ | 前往 [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/cijfppphclkccmodoeibogbfdmheojae) |
-| **Firefox** | 桌面端 140+ / Android 142+ | 前往 [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/biliflashdrop/)，或从 [GitHub Release](https://github.com/BilibiliSponsorBlock/plugin/releases/latest) 下载经 Mozilla 签名的 `FirefoxExtension.xpi` 直接安装 |
-| **Safari（实验性）** | macOS | 从 [GitHub Release](https://github.com/BilibiliSponsorBlock/plugin/releases/latest) 下载 `Safari-macOS-universal.dmg` |
+> [!NOTE]
+> 本分支由个人独立维护，原版上游扩展商店（Chrome Web Store / Edge Add-ons / AMO）不包含端侧 AI 增强能力；请通过本仓库 [GitHub Releases](https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition/releases)（若有发布资产）或下方[源码构建](#从源码构建与测试)加载安装。
+
+| 浏览器 | 基础空降支持 | 端侧 AI 支持状态 | 安装与加载方式 |
+| --- | --- | --- | --- |
+| **Chrome / Chromium 系** | 113+ | **WebGPU + 多线程 WASM SIMD**（`offscreen` + COOP/COEP） | 从 Release 或源码构建解压加载（`dist/`） |
+| **Microsoft Edge** | 113+ | **WebGPU + 多线程 WASM SIMD**（`offscreen` + COOP/COEP） | 从 Release 或源码构建解压加载（`dist/`） |
+| **Firefox（桌面端）** | 140+ | **仅 WebGPU**（需 162+，禁用慢速单线程 WASM） | 从源码构建加载临时/自签扩展包 |
+| **Firefox Android** | 142+ | 不支持（自动禁用 WASM 门控，不阻塞基础功能） | 使用 `npm run build:firefox` 构建通过 `web-ext` 调试加载 |
+| **Safari（macOS，实验性）** | macOS | **仅 WebGPU**（Safari 27.2+，禁用 WASM） | 从 Release 下载 `Safari-macOS-universal.dmg` 或 `npm run build:safari:app` 构建 |
 
 <details>
-<summary><strong>Chrome / Edge 手动安装（.zip）步骤</strong></summary>
+<summary><strong>Chrome / Edge 手动加载扩展步骤</strong></summary>
 
-> 建议优先通过上方 **Chrome Web Store** / **Microsoft Edge Add-ons** 安装以获取自动更新；浏览器默认会拦截非商店来源的离线 `.crx` 安装包。如无法访问商店，请改用压缩包手动加载：
-
-1. 从 [GitHub Release](https://github.com/BilibiliSponsorBlock/plugin/releases/latest) 下载 `ChromeExtension.zip` 并解压到本地文件夹（使用期间请勿删除该文件夹）。
+1. 获取扩展包：从 [GitHub Releases](https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition/releases) 下载 `ChromeExtension.zip` 并解压，或在本地执行 `npm run build:chrome` 生成 `dist/` 目录（使用期间请勿删除该目录）。
 2. 打开浏览器扩展管理页面（`chrome://extensions/` 或 `edge://extensions/`）。
-3. 开启 **开发者模式**。
-4. 点击 **加载已解压的扩展程序**（Edge 为 **加载解压缩的扩展**），选择刚解压出的目录（包含 `manifest.json` 的文件夹）完成安装。
+3. 开启右上角 **开发者模式**。
+4. 点击 **加载已解压的扩展程序**（Edge 为 **加载解压缩的扩展**），选择解压目录或 `dist/`（包含 `manifest.json` 的文件夹）即可。
 
 </details>
 
 <details>
 <summary><strong>Safari（macOS）手动启用步骤</strong></summary>
 
-Safari 版本目前为 ad-hoc 签名、未公证，需按以下步骤启用：
-
-1. 双击打开 `Safari-macOS-universal.dmg`，将 `BiliFlashDrop.app` 拖入 **Applications（应用程序）** 文件夹。
+1. 打开 `Safari-macOS-universal.dmg`（或本地构建产物），将应用拖入 **Applications（应用程序）** 文件夹。
 2. 打开 Safari，依次进入 **设置 → 高级**，勾选 **显示网页开发者功能**。
 3. 进入 **开发者** 标签页，勾选 **允许未签名的扩展**。
-4. 运行一次 `BiliFlashDrop.app`，随后在 Safari 扩展设置中勾选启用即可。
+4. 运行一次扩展容器 App，随后在 Safari 扩展设置中勾选启用。
 
 </details>
 
-## API 与隐私政策
+## 从源码构建与测试
 
-| 项目 | 链接与说明 |
-| --- | --- |
-| **官方节点配置** | [servers.v4.json](https://nkbe.top/bilisponsorblock/servers.v4.json) |
-| **服务端文档** | [BilibiliSponsorBlock/server](https://github.com/BilibiliSponsorBlock/server/tree/master/doc) |
-| **原项目 API 文档** | [SponsorBlock API Docs](https://wiki.sponsor.ajay.app/w/API_Docs) |
-| **隐私政策** | [privacy.html](https://nkbe.top/bilisponsorblock/privacy.html) |
+环境要求：Node.js `>= 20`。
+
+```bash
+# 1. 安装依赖并初始化本地配置文件
+npm install
+cp config.json.example config.json
+
+# 2. 按目标浏览器构建生产产物（输出至 dist/）
+npm run build:chrome   # 或 build:edge / build:firefox / build:safari
+
+# 3. 校验多浏览器产物合规性（隔离红线、CSP、包体与 COOP/COEP）
+npm run check:bundle:all
+
+# 4. 代码检查与测试
+npx tsc --noEmit --skipLibCheck
+npm run lint
+npx jest
+```
+
+常用开发调试脚本：
+
+- `npm run dev` / `npm run dev:firefox` / `npm run dev:firefox-android`：开发构建并热加载运行。
+- `npm run test:e2e`：运行 Playwright 端到端测试（首次需执行 `npx playwright install chromium`）。
+
+## API 与隐私说明
+
+- **社区服务端与隐私**：众包片段查询/提交、节点配置（`servers.v4.json`）及隐私政策沿用上游 [BilibiliSponsorBlock/server](https://github.com/BilibiliSponsorBlock/server/tree/master/doc) 规范。
+- **端侧 AI 数据流**：模型权重仅在用户主动点击下载时从你选择的镜像站（`modelscope.cn` / `hf-mirror.com` / `huggingface.co` / 自定义镜像）拉取至本地 Cache Storage，推理在本地浏览器完成，**不会发送视频字幕、观看历史或 AI 检测结果到任何服务端**。
 
 ## 问题反馈
 
-遇到问题或有功能建议，欢迎在 [GitHub Issues](https://github.com/BilibiliSponsorBlock/plugin/issues) 提交，或关注 Telegram 维护频道 [@ReBiliSponsorBlock](https://t.me/ReBiliSponsorBlock)。
+遇到问题或有功能建议，欢迎前往本仓库 [GitHub Issues](https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition/issues) 提交，并在描述中附带：
 
-提交 Issue 前请先确认插件已更新至最新版本，并在描述中附带以下信息以便排查：
-
-- 浏览器名称与版本
-- 安装来源（Chrome Web Store / GitHub Release 等）
-- 插件版本号
-- 当前使用的服务端节点
+- 浏览器名称与版本（含操作系统）
+- 构建版本或 Git Commit / Release 版本
+- 若涉及端侧 AI：所用量化变体（`q4f16` / `fp16` / `int8` / `fp32`）、运行后端（WebGPU / WASM）及控制台日志
 
 ## 致谢与声明
 
+- 感谢 [BilibiliSponsorBlock/plugin（BiliFlashDrop）](https://github.com/BilibiliSponsorBlock/plugin) 及社区维护者提供上游扩展架构与众包生态。
 - 感谢 [ajayyy](https://github.com/ajayyy) 创造并开源了 [SponsorBlock](https://github.com/ajayyy/SponsorBlock)。
-- 感谢原项目作者前期的开源开发工作。
+- 感谢 [ONNX Runtime Web](https://onnxruntime.ai/)、[@huggingface/transformers](https://huggingface.co/docs/transformers.js) 与 [`jhu-clsp/mmBERT-small`](https://huggingface.co/jhu-clsp/mmBERT-small) 开源生态支持端侧推理。
 
 > [!NOTE]
-> 本仓库为社区独立维护的分支，与原作者及其已停更项目、域名、频道及任何捐赠渠道均无关联。
+> 本仓库为独立维护的增强分支（**BiliFlashDropEnhancedEdition**）；与上游停更项目、各商业域名或捐赠渠道均无关联。
 
 ## 开源协议
 
