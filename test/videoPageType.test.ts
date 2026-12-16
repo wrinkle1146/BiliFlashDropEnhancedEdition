@@ -24,7 +24,6 @@ describe("video page type state", () => {
             },
         } as unknown as typeof chrome;
 
-        jest.doMock("../dist/js/document.js", () => ({}));
         jest.doMock("../src/config", () => ({
             __esModule: true,
             default: {

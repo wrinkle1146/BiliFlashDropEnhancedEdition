@@ -288,6 +288,27 @@
   }
 }
 
+.sbSpin {
+  position: relative;
+}
+
+.sbSpinIndicator {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--sb-accent, #00aeec);
+  font-size: 20px;
+}
+
+.sbSpinSpinning > .sbSpinContent {
+  opacity: 0.5;
+  pointer-events: none;
+  user-select: none;
+}
+
 /* Keep skip actions usable when the player becomes a floating mini player. */
 .sponsorSkipNoticeParent.sponsorSkipNoticeCompact:not(.sponsorSkipStackCard) {
     box-sizing: border-box;

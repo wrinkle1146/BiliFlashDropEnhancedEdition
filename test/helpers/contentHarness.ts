@@ -96,9 +96,6 @@ export function installCoreModuleMocks(video: HTMLVideoElement, options: CoreMoc
     jest.doMock("../../src/utils/parseVideoID", () => ({
         getBilibiliVideoID: jest.fn(async () => "BV1test"),
     }));
-    jest.doMock("../../src/utils/urlParser", () => ({
-        getStartTimeFromUrl: jest.fn(() => null),
-    }));
     jest.doMock("../../src/utils/video", () => ({
         checkIfNewVideoID: jest.fn(async () => false),
         checkVideoIDChange: jest.fn(),

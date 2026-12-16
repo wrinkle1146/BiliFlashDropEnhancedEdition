@@ -3,9 +3,7 @@ import { SERVER_ROUTER_STORAGE_KEY } from "./serverConfig";
 import { logLocalStorageError } from "../utils/storage";
 import { decodeShardedValue, encodeShardedValue, isShardManifest, parseShardKey, shardKey, storedShardCount } from "./shardedStorage";
 
-export interface SyncStorage {
-    invidiousInstances: string[];
-}
+export interface SyncStorage {}
 
 export interface LocalStorage {
     navigationApiAvailable: boolean;

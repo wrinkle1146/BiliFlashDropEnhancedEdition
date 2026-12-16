@@ -22,7 +22,7 @@ test("@real popup follows wide mode on the real Bilibili player", async ({
     const popup = await openEmbeddedPopup(page);
     const container = page.locator("#sponsorBlockPopupContainer");
     await expect(container.locator("..")).toHaveAttribute("id", "danmukuBox");
-    await expect(popup.locator(".anticon-spin")).toHaveCount(0);
+    await expect(popup.locator(".sb-icon-spin")).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath("normal.png") });
 
     await wideButton.click({ force: true });

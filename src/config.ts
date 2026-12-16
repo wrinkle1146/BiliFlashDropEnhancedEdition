@@ -103,7 +103,6 @@ interface SBConfig {
     hideSkipButtonPlayerControls: boolean;
     hideDiscordLaunches: number;
     hideDiscordLink: boolean;
-    invidiousInstances: string[];
     serverAddress: string;
     mirrorServerAddresses: string[];
     serverPreferences: ServerPreferences;
@@ -504,7 +503,6 @@ const syncDefaults = {
     hideSkipButtonPlayerControls: false,
     hideDiscordLaunches: 0,
     hideDiscordLink: false,
-    invidiousInstances: ["invidious.snopyta.org"], // leave as default
     serverAddress: CompileConfig.serverAddress,
     mirrorServerAddresses: CompileConfig.mirrorServerAddresses,
     serverPreferences: { migratedFrom: "0.16.0" as const, primary: null, followOfficial: true, excludedIds: [], added: [] },

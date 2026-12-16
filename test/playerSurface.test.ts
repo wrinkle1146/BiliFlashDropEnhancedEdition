@@ -159,3 +159,42 @@ test.each([false, true])("overlapping script instances settle on one style node 
         stopOld(); stopNew();
     }
 });
+
+test("updates PiP styles when asyncCss resolves only while still owned and not disposed", async () => {
+    const doc = enter();
+    let resolveFirst!: (value: string) => void;
+    const firstAsync = new Promise<string>(resolve => { resolveFirst = resolve; });
+    const stopFirst = getPlayerSurface(doc).mountStyles("@import url(\"initial.css\");", firstAsync);
+    const style = doc.head.querySelector("[data-sb-player-surface]");
+    expect(style.textContent).toContain("@import");
+
+    // Take ownership from another instance before firstAsync resolves.
+    let freshGetSurface: typeof getPlayerSurface;
+    jest.isolateModules(() => { freshGetSurface = require("../src/player/PlayerSurface").getPlayerSurface; });
+    let resolveSecond!: (value: string) => void;
+    const secondAsync = new Promise<string>(resolve => { resolveSecond = resolve; });
+    const stopSecond = freshGetSurface(doc).mountStyles(".second-sync {}", secondAsync);
+
+    resolveFirst(".stale-first {}");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(style.textContent).toBe(".second-sync {}");
+
+    resolveSecond(".resolved-second {}");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(style.textContent).toBe(".resolved-second {}");
+
+    // Disposal prevents a later asyncCss write even if ownership check happened earlier.
+    let resolveThird!: (value: string) => void;
+    const thirdAsync = new Promise<string>(resolve => { resolveThird = resolve; });
+    stopFirst();
+    stopSecond();
+    const stopThird = getPlayerSurface(doc).mountStyles(".third-sync {}", thirdAsync);
+    const thirdStyle = doc.head.querySelector("[data-sb-player-surface]");
+    stopThird();
+    resolveThird(".after-dispose {}");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(thirdStyle.textContent).toBe(".third-sync {}");
+});

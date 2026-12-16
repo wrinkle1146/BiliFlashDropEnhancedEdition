@@ -38,8 +38,6 @@ import {
 } from "./types";
 import { addCleanupListener, cleanPage } from "./utils/cleanup";
 import { getPlayerSurfaces, observePlayerSurfaces } from "./player/PlayerSurface";
-import contentStyles from "../public/content.css";
-import sharedStyles from "../public/shared.css";
 import { GenericUtils } from "./utils/genericUtils";
 import { initI18n } from "./utils/i18n";
 import { logDebug, logUiLifecycle } from "./utils/logger";
@@ -52,6 +50,17 @@ import {
 
 const app = createContentApp();
 let lifecycleRegistered = false;
+let surfaceStylesPromise: Promise<string> | null = null;
+
+function loadSurfaceStyles(): Promise<string> {
+    if (!surfaceStylesPromise) {
+        surfaceStylesPromise = Promise.all([
+            fetch(chrome.runtime.getURL("content.css")).then(r => r.text()),
+            fetch(chrome.runtime.getURL("shared.css")).then(r => r.text()),
+        ]).then(parts => parts.join("\n"));
+    }
+    return surfaceStylesPromise;
+}
 
 setupPageLoadingListener();
 contentState.pageType = detectPageType();
@@ -71,7 +80,14 @@ if (getPageType() === PageType.Unsupported || getPageType() === PageType.Live) {
 
 function init(): void {
     cleanPage();
-    addCleanupListener(observePlayerSurfaces(surface => surface.mountStyles(contentStyles + "\n" + sharedStyles)));
+    addCleanupListener(observePlayerSurfaces(surface => {
+        if (surface.kind === "page") return () => undefined;
+        const fallbackCss = [
+            `@import url("${chrome.runtime.getURL("content.css")}");`,
+            `@import url("${chrome.runtime.getURL("shared.css")}");`,
+        ].join("\n");
+        return surface.mountStyles(fallbackCss, loadSurfaceStyles());
+    }));
     logUiLifecycle("content", "state", {
         action: "init",
         pageType: getPageType(),

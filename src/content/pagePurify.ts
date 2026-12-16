@@ -1,8 +1,16 @@
 import Config from "../config";
+import {
+    PURIFY_CONFIG_KEYS,
+    PurifyConfigKey,
+    RECOMMENDED_PURIFY_CONFIG_KEYS,
+} from "../config/purifyKeys";
 import { getPlayerSurfaces, observePlayerSurfaces } from "../player/PlayerSurface";
 import { PageType } from "../types";
 import { addCleanupListener } from "../utils/cleanup";
 import { getPageType } from "../utils/video";
+
+export { PURIFY_CONFIG_KEYS, RECOMMENDED_PURIFY_CONFIG_KEYS };
+export type { PurifyConfigKey };
 
 const PLAYBACK_PAGE_TYPES = new Set<PageType>([
     PageType.Video,
@@ -10,15 +18,6 @@ const PLAYBACK_PAGE_TYPES = new Set<PageType>([
     PageType.Festival,
     PageType.Anime,
 ]);
-
-export type PurifyConfigKey =
-    | "purifyHidePlayerPopups"
-    | "purifyHidePlayerLinkCards"
-    | "purifyHidePlayerEndingPanel"
-    | "purifyHideSidebarAds"
-    | "purifyHideVideoUnderBanner"
-    | "purifyHideCommentAds"
-    | "purifyHideRelatedVideos";
 
 const PURIFY_ATTRIBUTES: ReadonlyArray<readonly [PurifyConfigKey, string]> = [
     ["purifyHidePlayerPopups", "data-bfd-purify-player-popups"],
@@ -28,17 +27,6 @@ const PURIFY_ATTRIBUTES: ReadonlyArray<readonly [PurifyConfigKey, string]> = [
     ["purifyHideVideoUnderBanner", "data-bfd-purify-under-banner"],
     ["purifyHideCommentAds", "data-bfd-purify-comment-ads"],
     ["purifyHideRelatedVideos", "data-bfd-purify-related-videos"],
-];
-
-export const PURIFY_CONFIG_KEYS: readonly PurifyConfigKey[] = PURIFY_ATTRIBUTES.map(([key]) => key);
-
-export const RECOMMENDED_PURIFY_CONFIG_KEYS: readonly PurifyConfigKey[] = [
-    "purifyHidePlayerPopups",
-    "purifyHidePlayerLinkCards",
-    "purifyHidePlayerEndingPanel",
-    "purifyHideSidebarAds",
-    "purifyHideVideoUnderBanner",
-    "purifyHideCommentAds",
 ];
 
 const PURIFY_KEYS = new Set<string>(PURIFY_CONFIG_KEYS);

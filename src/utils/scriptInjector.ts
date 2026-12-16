@@ -1,7 +1,8 @@
-export function injectScript(src: string) {
+export function injectScript(srcUrl: string): void {
     const docScript = document.createElement("script");
     docScript.id = "sponsorblock-document-script";
-    docScript.textContent = src;
+    docScript.src = srcUrl;
+    docScript.async = false;
 
     const head = document.head || document.documentElement;
     const existingScript = document.getElementById("sponsorblock-document-script");

@@ -1,11 +1,10 @@
-import { ConfigProvider, Switch, theme } from "antd";
-import { MessageInstance } from "antd/es/message/interface";
 import * as React from "react";
 import Config from "../config";
 import { GetChannelIDResponse, Message } from "../messageTypes";
+import { PopupMessageApi } from "./popupMessage";
 
 interface ControlMenuProps {
-    messageApi: MessageInstance;
+    messageApi: PopupMessageApi;
 
     openOptionsAt: (section: string) => void;
     sendTabMessage: (data: Message, callback?) => void;
@@ -138,24 +137,19 @@ class ControlMenu extends React.Component<ControlMenuProps, ControlMenuState> {
                     </label>
 
                     <label htmlFor="toggleSwitch" className="toggleSwitchContainer sbControlsMenu-item">
-                        <ConfigProvider
-                            theme={{
-                                algorithm: theme.defaultAlgorithm,
-                                token: {
-                                    colorPrimary: "#fb7299",
-                                    colorTextQuaternary: "rgba(154, 160, 173, 0.35)",
-                                    colorTextTertiary: "rgba(154, 160, 173, 0.5)",
-                                },
-                                components: { Switch: { trackMinWidth: 44, trackHeight: 22 } },
-                            }}
+                        <button
+                            type="button"
+                            role="switch"
+                            id="toggleSwitch"
+                            aria-checked={!this.state.disableSkipping}
+                            onClick={this.toggleSkipping.bind(this)}
+                            className={
+                                "sbSwitch toggleSwitchContainer-switch" +
+                                (!this.state.disableSkipping ? " sbSwitchChecked" : "")
+                            }
                         >
-                            <Switch
-                                id="toggleSwitch"
-                                checked={!this.state.disableSkipping}
-                                onChange={this.toggleSkipping.bind(this)}
-                                className="toggleSwitchContainer-switch"
-                            ></Switch>
-                        </ConfigProvider>
+                            <span className="sbSwitchHandle" />
+                        </button>
                         <span>
                             {chrome.i18n.getMessage(this.state.disableSkipping ? "enableSkipping" : "disableSkipping")}
                         </span>

@@ -134,9 +134,6 @@ describe("segment submission business events", () => {
         jest.doMock("../src/utils/constants", () => ({
             defaultPreviewTime: 2,
         }));
-        jest.doMock("../src/utils/duraionUtils", () => ({
-            durationEquals: jest.fn(() => true),
-        }));
         jest.doMock("../src/utils/formating", () => ({
             getErrorMessage: jest.fn(() => "error"),
             getFormattedTime: jest.fn((time: number) => String(time)),

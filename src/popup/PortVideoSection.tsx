@@ -1,15 +1,14 @@
-import { LoadingIcon } from "../components/icon/IconBase";
-import { Spin } from "antd";
-import { MessageInstance } from "antd/es/message/interface";
+import { Spin } from "../components/ui/Spin";
 import * as React from "react";
 import { Message } from "../messageTypes";
 import { PortVideo } from "../types";
-import { parseYoutubeID } from "../utils/parseVideoID";
+import { parseYoutubeID } from "../utils/parseYoutubeID";
 import { RefreshIcon } from "../components/icon/refresh";
 import Config from "../config";
+import { PopupMessageApi } from "./popupMessage";
 
 interface PortVideoProps {
-    messageApi: MessageInstance;
+    messageApi: PopupMessageApi;
     sendTabMessage: (data: Message, callback?) => void;
     sendTabMessageAsync: (data: Message) => Promise<unknown>;
 }
@@ -96,7 +95,7 @@ export class PortVideoSection extends React.Component<PortVideoProps, PortVideoS
         return (
             <div className="portVideoBox">
                 <h1 className="sbHeader">{chrome.i18n.getMessage("bindPortVideo")}</h1>
-                <Spin indicator={<LoadingIcon />} delay={100} spinning={this.state.loading}>
+                <Spin delay={100} spinning={this.state.loading}>
                     <div className="portVideoSection">
                         {this.hasPortVideo() ? (
                             <>

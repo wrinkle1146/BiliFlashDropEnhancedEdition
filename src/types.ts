@@ -96,20 +96,6 @@ export interface PreviewBarOption {
     opacity: string;
 }
 
-export interface Registration {
-    message: string;
-    id: string;
-    allFrames: boolean;
-    js: string[];
-    css: string[];
-    matches: string[];
-}
-
-export interface BackgroundScriptContainer {
-    registerFirefoxContentScript: (opts: Registration) => void;
-    unregisterFirefoxContentScript: (id: string) => void;
-}
-
 export interface PortVideo {
     bvID: BVID;
     cid: CID;

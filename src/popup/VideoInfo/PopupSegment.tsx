@@ -1,18 +1,18 @@
-import { Spin } from "antd";
 import * as React from "react";
+import { Spin } from "../../components/ui/Spin";
 import Config from "../../config";
 import { getCategoryRecordKey } from "../../config/categoryGroups";
 import { Message, VoteResponse } from "../../messageTypes";
 import { ActionType, SegmentUUID, SponsorHideType, SponsorSourceType, SponsorTime } from "../../types";
 import { shortCategoryName } from "../../utils/categoryUtils";
 import { getErrorMessage, getFormattedTime } from "../../utils/formating";
-import { MessageInstance } from "antd/es/message/interface";
+import { PopupMessageApi } from "../popupMessage";
 
 interface PopupSegmentProps {
     segment: SponsorTime;
     time: number;
 
-    messageApi: MessageInstance;
+    messageApi: PopupMessageApi;
 
     sendTabMessage: (data: Message, callback?) => void;
     sendTabMessageAsync: (data: Message) => Promise<unknown>;

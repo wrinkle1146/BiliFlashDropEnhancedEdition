@@ -1,5 +1,5 @@
 import { getCategoryGroupInfo } from "../config/categoryGroups";
-import { TextBox } from "../render/GenericNotice";
+import type { TextBox } from "../render/GenericNotice";
 import { Category } from "../types";
 
 export const BILI_DOMAINS = ["m.bilibili.com", "www.bilibili.com", "t.bilibili.com", "live.bilibili.com"];

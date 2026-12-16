@@ -10,7 +10,7 @@ export interface PlayerSurface {
     findVideo(): HTMLVideoElement | null;
     overlayHost(video: HTMLVideoElement): HTMLElement | null;
     noticeLayout(host: Element): { compact: boolean; bottom: number };
-    mountStyles(css: string): () => void;
+    mountStyles(css: string, asyncCss?: Promise<string>): () => void;
 }
 
 interface DocumentPip extends EventTarget {
@@ -46,7 +46,7 @@ abstract class DomPlayerSurface implements PlayerSurface {
     }
 
     protected abstract bottomInset(host: Element, height: number): number;
-    abstract mountStyles(css: string): () => void;
+    abstract mountStyles(css: string, asyncCss?: Promise<string>): () => void;
 }
 
 /** Normal, wide, fullscreen and scroll-to-float players share their page document. */
@@ -75,7 +75,7 @@ class DocumentPipPlayerSurface extends DomPlayerSurface {
 
     protected bottomInset(): number { return 12; }
 
-    mountStyles(css: string): () => void {
+    mountStyles(css: string, asyncCss?: Promise<string>): () => void {
         const head = this.document.head;
         const style = head.querySelector<HTMLStyleElement>("style[data-sb-player-surface]") ??
             this.document.createElement("style");
@@ -85,6 +85,14 @@ class DocumentPipPlayerSurface extends DomPlayerSurface {
         style.dataset.sbPlayerSurface = owner;
         const ownsStyle = () => style.dataset.sbPlayerSurface === owner;
         style.textContent = css;
+        let disposed = false;
+        if (asyncCss) {
+            void asyncCss.then(resolved => {
+                if (!disposed && ownsStyle() && resolved) {
+                    style.textContent = resolved;
+                }
+            }).catch(() => undefined);
+        }
         // Install synchronously on entry, before the site adopts any extension UI.
         // Keep it after the site's subsequent stylesheet copies and resets.
         const append = () => { if (head.lastChild !== style) head.appendChild(style); };
@@ -94,6 +102,7 @@ class DocumentPipPlayerSurface extends DomPlayerSurface {
         });
         observer.observe(head, { childList: true });
         return () => {
+            disposed = true;
             observer.disconnect();
             if (ownsStyle()) style.remove();
         };

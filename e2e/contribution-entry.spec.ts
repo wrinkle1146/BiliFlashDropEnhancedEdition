@@ -9,7 +9,7 @@ test("contribution discovery dot supports hover, keyboard and permanent dismissa
     const dot=page.locator(".sbContributionNew");
     const dismiss=page.getByRole("button",{name:"不再显示我的贡献的新功能提示"});
     await expect(dot).toBeVisible();
-    await expect(page.locator(".sbYourWorkBox .ant-spin-spinning")).toHaveCount(0);
+    await expect(page.locator(".sbYourWorkBox .sbSpinSpinning")).toHaveCount(0);
     await expect(entry).toHaveCSS("color", "rgb(251, 114, 153)");
     const before=await entry.boundingBox();
     await entry.hover();

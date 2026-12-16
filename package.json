@@ -5,16 +5,9 @@
   "main": "background.js",
   "dependencies": {
     "@huggingface/transformers": "4.3.2",
-    "antd": "^5.29.3",
-    "content-scripts-register-polyfill": "^4.0.2",
     "onnxruntime-web": "1.31.1",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
-  },
-  "overrides": {
-    "content-scripts-register-polyfill": {
-      "webext-content-scripts": "v2.5.5"
-    }
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0",

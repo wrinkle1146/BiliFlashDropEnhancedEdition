@@ -1,15 +1,14 @@
 import ContributionEntry from "./ContributionEntry";
-import { LoadingIcon } from "../components/icon/IconBase";
-import { Spin } from "antd";
-import { MessageInstance } from "antd/es/message/interface";
+import { Spin } from "../components/ui/Spin";
 import * as React from "react";
 import Config from "../config";
 import { getUserInfo, setUsername } from "../requests/user";
 import { getErrorMessage, getFormattedHours } from "../utils/formating";
 import { getHash } from "../utils/hash";
+import { PopupMessageApi } from "./popupMessage";
 
 interface UserWorkProps {
-    messageApi: MessageInstance;
+    messageApi: PopupMessageApi;
 
     copyToClipboard: (text: string) => void;
 }
@@ -105,7 +104,7 @@ class UserWork extends React.Component<UserWorkProps, UserWorkState> {
                     {/* <!-- Username --> */}
                     <div id="usernameElement">
                         <p className="u-mZ grey-text">{chrome.i18n.getMessage("Username")}</p>
-                        <Spin spinning={this.state.usernameLoading} delay={50} indicator={<LoadingIcon />}>
+                        <Spin spinning={this.state.usernameLoading} delay={50}>
                             {this.state.editingUsername ? (
                                 <div id="setUsername">
                                     <input
