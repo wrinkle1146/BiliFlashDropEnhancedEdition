@@ -13,7 +13,7 @@ export const EXTENSION_UPDATE_ENDPOINTS = [
  * Firefox installs follow the AMO listing instead: a GitHub release can be public long
  * before AMO review approves it, and Firefox users cannot install it from GitHub then.
  */
-export const AMO_ADDON_ID = "biliflashdrop@nkbe.top";
+export const AMO_ADDON_ID = "biliflashdrop-ee@wrinkle1146.github.io";
 export const AMO_LISTING_URL = "https://addons.mozilla.org/firefox/addon/biliflashdrop/";
 export const AMO_UPDATE_ENDPOINT = `https://addons.mozilla.org/api/v5/addons/addon/${encodeURIComponent(AMO_ADDON_ID)}/?app=firefox`;
 

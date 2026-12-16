@@ -91,7 +91,7 @@ test("Firefox store manifest matches sideload permissions and uses the independe
     expect(store.permissions).not.toContain("https://bsb.prts.cc/*");
     expect(store.permissions).not.toContain("https://bsb.mugendaimewtype.com/*");
     expect(store.browser_action?.default_title).toBe("__MSG_fullName__");
-    expect(store.browser_specific_settings?.gecko?.id).toBe("biliflashdrop@nkbe.top");
+    expect(store.browser_specific_settings?.gecko?.id).toBe("biliflashdrop-ee@wrinkle1146.github.io");
     expect(store.browser_specific_settings?.gecko?.strict_min_version).toBe("140.0");
     expect(store.browser_specific_settings?.gecko?.data_collection_permissions?.required).toEqual(["none"]);
     expect(store.browser_specific_settings?.gecko_android?.strict_min_version).toBe("142.0");

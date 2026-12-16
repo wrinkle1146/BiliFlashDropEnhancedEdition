@@ -49,7 +49,7 @@ jobs:
         env:
           TAG: ${{ inputs.tag }}
           WAIT_MINUTES: ${{ inputs.wait_minutes }}
-          FIREFOX_ADDON_ID: ${{ vars.FIREFOX_ADDON_ID || 'biliflashdrop@nkbe.top' }}
+          FIREFOX_ADDON_ID: ${{ vars.FIREFOX_ADDON_ID || 'biliflashdrop-ee@wrinkle1146.github.io' }}
           # Optional: lets the helper see versions that are still awaiting review.
           FIREFOX_API_KEY: ${{ secrets.FIREFOX_API_KEY }}
           FIREFOX_API_SECRET: ${{ secrets.FIREFOX_API_SECRET }}
