@@ -28,6 +28,10 @@ jobs:
         run: cp config.json.example config.json
       - name: Test update publisher
         run: node --test scripts/publish-extension-update.test.mjs
+      - name: Type check
+        run: npx tsc --noEmit --skipLibCheck
+      - name: Check bundle compliance (chrome / firefox / safari)
+        run: npm run check:bundle:all
       - name: Run tests
         run: npm run test
 

@@ -43,6 +43,7 @@ jobs:
           npm run clean
           npm run build:chrome
           test -s dist/manifest.json
+          node scripts/check-bundle.js --browser=chrome
           npx --no-install web-ext build \
             --source-dir dist \
             --artifacts-dir builds \
@@ -54,12 +55,14 @@ jobs:
               --output release-assets/ChromeExtension.crx
           else
             echo "::notice::CHROME_CRX_PRIVATE_KEY unavailable (e.g. fork PR); skipping ChromeExtension.crx signing"
+            cp builds/chrome-extension.zip release-assets/ChromeExtension.zip
           fi
 
           # Firefox (unsigned ZIP; signed XPI comes from AMO at store publish time)
           npm run clean
           npm run build:firefox
           test -s dist/manifest.json
+          node scripts/check-bundle.js --browser=firefox
           npx --no-install web-ext build \
             --source-dir dist \
             --artifacts-dir builds \
@@ -73,6 +76,13 @@ jobs:
         with:
           name: ChromeExtension.crx
           path: release-assets/ChromeExtension.crx
+
+      - name: Upload Chrome ZIP artifact
+        if: ${{ hashFiles('release-assets/ChromeExtension.zip') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChromeExtension.zip
+          path: release-assets/ChromeExtension.zip
 
       - name: Upload Firefox ZIP artifact
         uses: actions/upload-artifact@v4
@@ -107,6 +117,8 @@ jobs:
         run: cp config.json.example config.json
       - name: Build and package Safari universal app
         run: npm run build:safari:app
+      - name: Check bundle compliance (safari)
+        run: node scripts/check-bundle.js --browser=safari
       - name: Upload Safari DMG artifact
         uses: actions/upload-artifact@v4
         with:
