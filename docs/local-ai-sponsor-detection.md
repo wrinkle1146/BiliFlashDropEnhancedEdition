@@ -141,7 +141,7 @@ Background (src/background.ts -> src/ai/backgroundHandlers.ts)
   - [subtitleFetcher.ts](../src/ai/subtitleFetcher.ts#L278-L335) 在 Firefox 优先使用 `content.fetch` 以遵循页面 CORS（绕过 expanded principal 拦截 `aisubtitle.hdslb.com`），通过 `Object.prototype.hasOwnProperty.call(globalThis, "content")` + `try/catch` 隔离跨源 `<iframe name="content">` 触发的同步 `SecurityError`，并在请求前验证字幕轨为 `https:` 协议。
 - **跳过引擎与三端 UI**：
   - `SponsorSourceType.LocalAI = 4` 接入 `SkipRulesRuntime`；跳过与隐藏行为隔离本地统计/内存隐藏，不触发 `/api/viewedVideoSponsorTime`（`src/content/skipStats.ts`）与 `downvotedSegments`；默认配置见 [src/config.ts](../src/config.ts#L486-L494)。
-  - 进度条渲染 `sbAiSegment` 样式，悬停提示携带 AI 置信度（[previewBar.ts](../src/js-components/previewBar.ts#L150-L156)）；跳过浮窗前缀显示 `[AI]`，隐藏投票并支持“忽略”与“转存为待提交片段”（[SkipNoticeComponent.tsx](../src/components/SkipNoticeComponent.tsx#L148-L200)）。
+  - 进度条渲染 `sbAiSegment` 样式，悬停提示携带 AI 置信度（[previewBar.ts](../src/js-components/previewBar.ts#L150-L156)）；跳过浮窗前缀显示 `[AI]`，隐藏投票并仅支持“忽略”（禁止转为待提交或提交至服务器，[SkipNoticeComponent.tsx](../src/components/SkipNoticeComponent.tsx)）。
   - Popup 卡片段落列表带 `.sbAiSegmentBadge`（`AI`）与置信度并隐藏投票图标（[PopupSegment.tsx](../src/popup/VideoInfo/PopupSegment.tsx#L130-L200)）；状态行采用左对齐 `.sbLocalAiStatusRow` 与不折行 `.sbLocalAiRedetectBtn`，展示实时推理窗进度、`resuming`、`actualDevice` 与 `unavailable`（[VideoInfo.tsx](../src/popup/VideoInfo/VideoInfo.tsx#L146-L242)、[public/popup.css](../public/popup.css#L319-L350)）。
   - Options 提供硬件能力状态条（`wasmAllowed=false` 显示 `localAi_badgeWasmDisabled`、置灰不可用后端选项并提示 `.local-ai-feedback.is-error` 横幅）、权重管理、一键自检（优先回显 `actualDevice`）、硬件组合跑分及策略配置（[LocalAiSettings.tsx](../src/options/localAi/LocalAiSettings.tsx)），三语 i18n（`en` / `zh_CN` / `zh_TW`）保持键位与占位符一致。
 

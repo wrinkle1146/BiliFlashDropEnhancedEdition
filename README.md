@@ -59,7 +59,7 @@
   - 三种触发时机：**线上无赞助片段时兜底（`fallback`）**、**总是补充检测（`always`）**、**仅本地离线检测（`offlineOnly`）**；刷新优先尊重社区线上片段。
   - 可调灵敏度（保守 / 均衡 / 激进）、切窗重叠长度（`128 / 256 / 384 / 512`）、动态尾窗优化，以及独立于社区片段的跳过策略。
 - **模型仓库与离线分发友好**：支持 `ModelScope`、`HF-Mirror`、`Hugging Face` 与自定义 HTTP 镜像流式下载到 Cache Storage，也支持本地目录 / 散文件离线导入导出、一键自检与多权重 × 多后端硬件跑分。
-- **与社区数据严格隔离**：AI 生成的片段标记为 `SponsorSourceType.LocalAI`，带有专属进度条样式、置信度悬停提示与 `[AI]` 浮窗（支持一键忽略或转存为待提交片段），**绝不触发社区投票、遥测上报或污染本地 downvote 记录**。
+- **与社区数据严格隔离**：AI 生成的片段标记为 `SponsorSourceType.LocalAI`，带有专属进度条样式、置信度悬停提示与 `[AI]` 浮窗（支持一键忽略，禁止转为待提交或提交至服务器），**绝不触发社区投票、遥测上报或污染本地 downvote 记录**。
 
 > 详细架构与实测数据请参阅 [docs/local-ai-sponsor-detection.md](docs/local-ai-sponsor-detection.md)。
 

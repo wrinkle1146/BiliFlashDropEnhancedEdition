@@ -131,7 +131,9 @@ function persistSubmittingSegments(videoID: NewVideoID | null, segments: Sponsor
 
 function commitSubmittingSegments(nextSegments: SponsorTime[], options: CommitSubmittingSegmentsOptions): void {
     const videoID = options.videoID ?? getVideoID();
-    const segments = nextSegments.map(cloneSubmittingSegment);
+    const segments = nextSegments
+        .filter((segment) => segment.source !== SponsorSourceType.LocalAI)
+        .map(cloneSubmittingSegment);
 
     if (options.persist) {
         persistSubmittingSegments(videoID, segments);
@@ -152,13 +154,18 @@ function loadSubmittingSegmentsFromConfig(videoID: NewVideoID | null = getVideoI
         return [];
     }
 
-    return segmentTimes.map((segmentTime) => ({
-        ...cloneSubmittingSegment(segmentTime),
-        cid: getCid(),
-    }));
+    return segmentTimes
+        .filter((segmentTime) => segmentTime.source !== SponsorSourceType.LocalAI)
+        .map((segmentTime) => ({
+            ...cloneSubmittingSegment(segmentTime),
+            cid: getCid(),
+        }));
 }
 
 function addSubmittingSegment(segment: SponsorTime, source = "segmentSubmission.addSubmittingSegment"): void {
+    if (segment.source === SponsorSourceType.LocalAI) {
+        return;
+    }
     commitSubmittingSegments([...contentState.sponsorTimesSubmitting, segment], {
         source,
         persist: true,
@@ -724,6 +731,9 @@ export function importSegments(importedSegments: SponsorTime[]): void {
     const nextSegments = contentState.sponsorTimesSubmitting.map(cloneSubmittingSegment);
 
     for (const segment of importedSegments) {
+        if (segment.source === SponsorSourceType.LocalAI) {
+            continue;
+        }
         if (
             !nextSegments.some(
                 (s) =>
@@ -912,6 +922,15 @@ export function submitSegments(): void {
 
 export async function sendSubmitMessage(): Promise<boolean> {
     if (!canOpenSubmission()) return false;
+    const nonAiSubmitting = contentState.sponsorTimesSubmitting.filter(
+        (segment) => segment.source !== SponsorSourceType.LocalAI
+    );
+    if (nonAiSubmitting.length !== contentState.sponsorTimesSubmitting.length) {
+        replaceSubmittingSegments(nonAiSubmitting, "segmentSubmission.sendSubmitMessage.stripLocalAi");
+    }
+    if (contentState.sponsorTimesSubmitting.length === 0) {
+        return false;
+    }
     if (
         !contentState.previewedSegment &&
         !contentState.sponsorTimesSubmitting.every(

@@ -151,6 +151,7 @@ class SkipNoticeComponent extends React.Component<SkipNoticeProps, SkipNoticeSta
     }
 
     private queueLocalSegmentCopy(segment: SponsorTime): void {
+        if (segment.source === SponsorSourceType.LocalAI) return;
         this.props.contentContainer().addSubmittingSegment({
             cid: getCid(),
             segment: [...segment.segment] as SponsorTime["segment"],
@@ -160,15 +161,6 @@ class SkipNoticeComponent extends React.Component<SkipNoticeProps, SkipNoticeSta
             source: SponsorSourceType.Local,
         });
         this.props.contentContainer().resetSponsorSubmissionNotice();
-    }
-
-    private copyLocalAiToSubmitting(): void {
-        for (const seg of this.segments) {
-            this.queueLocalSegmentCopy(seg);
-        }
-        this.setState({
-            thanksForVotingText: tLocalAi("addedToSubmitting"),
-        });
     }
     render(): React.ReactElement {
         const firstColumn = <>
@@ -252,27 +244,13 @@ class SkipNoticeComponent extends React.Component<SkipNoticeProps, SkipNoticeSta
                         id={"sponsorTimesVoteButtonsContainer" + this.idSuffix}
                         className="sponsorTimesVoteButtonsContainer"
                     >
-                        {!this.state.thanksForVotingText ? (
-                            <>
-                                <button
-                                    type="button"
-                                    className="sponsorSkipObject sponsorSkipNoticeButton"
-                                    style={{ marginRight: "6px" }}
-                                    onClick={() => this.dismissLocalAiSegments()}
-                                >
-                                    {tLocalAi("dismissSegment")}
-                                </button>
-                                <button
-                                    type="button"
-                                    className="sponsorSkipObject sponsorSkipNoticeButton"
-                                    onClick={() => this.copyLocalAiToSubmitting()}
-                                >
-                                    {tLocalAi("convertToSubmitting")}
-                                </button>
-                            </>
-                        ) : (
-                            <span className="sponsorTimesInfoMessage">{this.state.thanksForVotingText}</span>
-                        )}
+                        <button
+                            type="button"
+                            className="sponsorSkipObject sponsorSkipNoticeButton"
+                            onClick={() => this.dismissLocalAiSegments()}
+                        >
+                            {tLocalAi("dismissSegment")}
+                        </button>
                     </td>
                 </tr>,
             ];
@@ -722,6 +700,7 @@ class SkipNoticeComponent extends React.Component<SkipNoticeProps, SkipNoticeSta
     }
 
     copyDownvote(index: number): void {
+        if (this.segments[index]?.source === SponsorSourceType.LocalAI) return;
         this.queueLocalSegmentCopy(this.segments[index]);
 
         this.contentContainer().vote(0, this.segments[index].UUID, undefined, this);

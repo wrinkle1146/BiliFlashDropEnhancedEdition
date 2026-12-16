@@ -3791,12 +3791,6 @@
     "localAi_dismissSegment": {
         "message": "Dismiss"
     },
-    "localAi_convertToSubmitting": {
-        "message": "Convert to draft"
-    },
-    "localAi_addedToSubmitting": {
-        "message": "Added to submission draft"
-    },
     "localAi_statusSkippedHasServer": {
         "message": "Local AI: Skipped (community sponsor segments present)"
     },

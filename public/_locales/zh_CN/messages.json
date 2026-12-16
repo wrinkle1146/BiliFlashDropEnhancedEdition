@@ -3792,12 +3792,6 @@
     "localAi_dismissSegment": {
         "message": "忽略此段"
     },
-    "localAi_convertToSubmitting": {
-        "message": "转为待提交"
-    },
-    "localAi_addedToSubmitting": {
-        "message": "已加入待提交列表"
-    },
     "localAi_statusSkippedHasServer": {
         "message": "端侧 AI：已有社区恰饭片段，已跳过本地推理"
     },

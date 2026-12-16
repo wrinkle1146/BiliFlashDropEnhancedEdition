@@ -503,4 +503,60 @@ describe("segment submission business events", () => {
         }
     });
 
+    test("rejects SponsorSourceType.LocalAI segments from submitting drafts and server submission", async () => {
+        const { createContentApp } = await import("../src/content/app");
+        const { contentState } = await import("../src/content/state");
+        const Config = (await import("../src/config")).default;
+        const requests = await import("../src/requests/requests");
+        const { getVideo } = await import("../src/utils/video");
+        const { registerSegmentSubmission, importSegments, sendSubmitMessage } = await import("../src/content/segmentSubmission");
+        const { ActionType, SponsorSourceType } = await import("../src/types");
+        const app = createContentApp();
+        (getVideo as jest.Mock).mockReturnValue({ duration: 120 });
+
+        const aiSegment = {
+            UUID: "local-ai-1" as SegmentUUID,
+            cid: 1,
+            segment: [10, 20],
+            category: "sponsor",
+            actionType: ActionType.Skip,
+            source: SponsorSourceType.LocalAI,
+        } as unknown as SponsorTime;
+        const localSegment = {
+            UUID: "draft-1" as SegmentUUID,
+            cid: 1,
+            segment: [30, 40],
+            category: "sponsor",
+            actionType: ActionType.Skip,
+            source: SponsorSourceType.Local,
+        } as unknown as SponsorTime;
+
+        registerSegmentSubmission();
+
+        app.commands.execute("segments/addSubmitting", { segment: aiSegment, source: "test.ai" });
+        expect(contentState.sponsorTimesSubmitting).toEqual([]);
+        expect(Config.local.unsubmittedSegments.BV1test).toBeUndefined();
+
+        app.commands.execute("segments/replaceSubmitting", {
+            segments: [aiSegment, localSegment],
+            source: "test.replaceMixed",
+        });
+        expect(contentState.sponsorTimesSubmitting).toEqual([localSegment]);
+        expect(Config.local.unsubmittedSegments.BV1test).toEqual([localSegment]);
+
+        importSegments([
+            {
+                ...aiSegment,
+                UUID: "local-ai-import" as SegmentUUID,
+                segment: [50, 60],
+            } as unknown as SponsorTime,
+        ]);
+        expect(contentState.sponsorTimesSubmitting).toEqual([localSegment]);
+
+        contentState.sponsorTimesSubmitting = [aiSegment];
+        expect(await sendSubmitMessage()).toBe(false);
+        expect(contentState.sponsorTimesSubmitting).toEqual([]);
+        expect(requests.asyncRequestToServer).not.toHaveBeenCalled();
+    });
+
 });
