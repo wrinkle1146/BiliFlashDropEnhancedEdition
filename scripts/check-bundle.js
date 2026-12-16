@@ -14,11 +14,11 @@ const TEXT_EXTS = new Set([".js", ".mjs", ".html", ".css", ".json"]);
 const FIREFOX_MAX_BYTES = 45 * 1024 * 1024;
 
 const TARGET_INFO = {
-    chrome: { host: "offscreen", protocol: "chrome-extension:" },
-    chromium: { host: "offscreen", protocol: "chrome-extension:" },
-    edge: { host: "offscreen", protocol: "chrome-extension:" },
-    firefox: { host: "inline-worker", protocol: "moz-extension:" },
-    safari: { host: "inline-worker", protocol: "safari-web-extension:" },
+    chrome: { host: "offscreen", protocol: "chrome-extension:", coopCoep: true },
+    chromium: { host: "offscreen", protocol: "chrome-extension:", coopCoep: true },
+    edge: { host: "offscreen", protocol: "chrome-extension:", coopCoep: true },
+    firefox: { host: "inline-worker", protocol: "moz-extension:", coopCoep: false },
+    safari: { host: "inline-worker", protocol: "safari-web-extension:", coopCoep: false },
 };
 
 function walk(dir, results = []) {
@@ -120,6 +120,15 @@ function checkBundle(distDir, browserRaw = "chrome") {
             }
             if (permissions.includes("offscreen")) {
                 violations.push(`${browser} manifest.json must not declare "offscreen" permission`);
+            }
+        }
+
+        if (target.coopCoep) {
+            if (manifest?.cross_origin_opener_policy?.value !== "same-origin") {
+                violations.push(`${browser} manifest.json must declare cross_origin_opener_policy "same-origin" for multi-threaded WASM`);
+            }
+            if (manifest?.cross_origin_embedder_policy?.value !== "credentialless") {
+                violations.push(`${browser} manifest.json must declare cross_origin_embedder_policy "credentialless" for multi-threaded WASM`);
             }
         }
 

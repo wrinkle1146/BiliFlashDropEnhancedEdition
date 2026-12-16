@@ -33,6 +33,12 @@ function makeDist(browser: "chrome" | "firefox" | "safari"): string {
                 content_security_policy: {
                     extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
                 },
+                cross_origin_opener_policy: {
+                    value: "same-origin",
+                },
+                cross_origin_embedder_policy: {
+                    value: "credentialless",
+                },
             })
         );
     } else {
@@ -99,6 +105,26 @@ const isChrome = typeof chrome !== "undefined" && typeof chrome.runtime !== "und
             expect(res.violations.some((v: string) => v.includes("unsafe-eval"))).toBe(true);
         } finally {
             fs.rmSync(safBad, { recursive: true, force: true });
+        }
+
+        const chromeNoCoop = makeDist("chrome");
+        try {
+            fs.writeFileSync(
+                path.join(chromeNoCoop, "manifest.json"),
+                JSON.stringify({
+                    manifest_version: 3,
+                    permissions: ["storage", "offscreen"],
+                    content_security_policy: {
+                        extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
+                    },
+                })
+            );
+            const res = checkBundle(chromeNoCoop, "chrome");
+            expect(res.ok).toBe(false);
+            expect(res.violations.some((v: string) => v.includes("cross_origin_opener_policy"))).toBe(true);
+            expect(res.violations.some((v: string) => v.includes("cross_origin_embedder_policy"))).toBe(true);
+        } finally {
+            fs.rmSync(chromeNoCoop, { recursive: true, force: true });
         }
     });
 });

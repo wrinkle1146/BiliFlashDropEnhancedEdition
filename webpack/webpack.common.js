@@ -104,9 +104,9 @@ module.exports = env => {
 
     const browserName = (env.browser || "chrome").toLowerCase();
     const LOCAL_AI_TARGETS = {
-        chrome: { host: "offscreen", wasmAllowed: false },
-        chromium: { host: "offscreen", wasmAllowed: false },
-        edge: { host: "offscreen", wasmAllowed: false },
+        chrome: { host: "offscreen", wasmAllowed: true },
+        chromium: { host: "offscreen", wasmAllowed: true },
+        edge: { host: "offscreen", wasmAllowed: true },
         firefox: { host: "inline-worker", wasmAllowed: false },
         safari: { host: "inline-worker", wasmAllowed: false },
     };

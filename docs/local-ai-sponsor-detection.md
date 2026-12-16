@@ -47,13 +47,13 @@
 
 | 目标浏览器 | 支持方案 | 允许后端 | 实测耗时（`seq=1024`） | 关键约束与决策原因 |
 | --- | --- | --- | --- | --- |
-| **Chrome / Edge / Chromium** | 支持（MV3 SW + `offscreen`） | **仅允许 WebGPU**（暂禁 WASM 回退，保留基建） | WebGPU **202 ms** / *(基线 WASM 4T 1.5 s)* | 为避免扩展全局开启 COOP/COEP 波及非 AI 页面与老版本升级（`minimum_chrome_version` 维持 `102`），Chrome/Edge 暂不启用 `SharedArrayBuffer` 与单线程 WASM 回退；SW 无 DOM，由离屏页托管 Worker（WASM 多/单线程能力探测与执行基建代码仍完整保留） |
+| **Chrome / Edge / Chromium** | 支持（MV3 SW + `offscreen`） | WebGPU + WASM (4T/1T) | WebGPU **202 ms** / WASM 4T **1.5 s** | [chrome-manifest-extra.json](../manifest/chrome-manifest-extra.json#L13-L18) 开启 COOP `same-origin` + COEP `credentialless`（`minimum_chrome_version: "113"`）以启用 `SharedArrayBuffer` 与多线程 WASM SIMD（`recommendedWasmThreads` 上限 4）；SW 无 DOM，由离屏页托管 Worker |
 | **Firefox 162+** | 支持（MV2 + `inline-worker`） | **仅允许 WebGPU**（禁用 WASM） | WebGPU **400 ms** / WASM 1T **5.6 s** | 不支持 manifest COOP/COEP（Bug 1673477 / 1750654），WASM 恒单线程且过慢；无 `chrome.offscreen` 但 background page 可直接 `new Worker`；`persistent: false` 空闲 ~29–30 s 被回收；`adapter.info` 三字段实测全空 `""`；`window.fetch` 受 expanded principal 限制需切到 `content.fetch` |
 | **Safari 27.2（macOS）** | 支持（MV2 + `inline-worker`） | **仅允许 WebGPU**（禁用 WASM） | WebGPU **256 ms** / WASM 1T **25.6 s**（JSPI 27.0 s） | 无 `SharedArrayBuffer` 与 COOP/COEP；无 `chrome.offscreen`，可在 background page 直接 `new Worker`；`adapter.info` 含不可枚举原型 getter `"apple"`；扩展 Worker 内 Cache Storage 配额实测 82.5 GB；按非持久宿主兜底（`persistent: false` 时空闲 ~30–50 s 回收） |
 | **iOS / iPadOS** | **不做** | — | — | 扩展原即 macOS-only，iOS 需独立容器 App 与审核链路，且 WebKit 加载大型 `.onnx_data` 内存翻倍 |
 
 设计上的三条核心准则：
-1. **三端均严禁退回单线程 WASM**：WebGPU 不可用时统一判为 `unavailable`（原因码 `wasm-disabled`），前端明确提示“需要 WebGPU”而非静默拖慢后台或引入扩展全局 COOP/COEP；`device.ts`、`capability.ts`、`benchmark.ts` 与 `inference.worker.ts` 内的 WASM 多线程基础设施保留，待后续条件成熟再按需启用。
+1. **Firefox / Safari 严禁退回单线程 WASM，Chrome / Edge 开启多线程 WASM**：Firefox/Safari 下 WebGPU 不可用时统一判为 `unavailable`（原因码 `wasm-disabled`），明确提示“需要 WebGPU”；Chrome/Edge 通过 COOP/COEP 解锁 `SharedArrayBuffer` 与多线程 WASM SIMD（无 WebGPU 时可自动回退 WASM，且 `int8` 单选或默认仅装 `int8` 时走多线程 WASM）。
 2. **三端共用 ORT `webgpu` + `asyncify` 产物**：实测 `@huggingface/transformers` 经由 `onnxruntime-web/webgpu` 入口配合 `ort-wasm-simd-threaded.asyncify.{mjs,wasm}`（25.7 MiB）在 Firefox 为 **400 ms/窗**、Safari 为 **256 ms/窗**（321 / 259 / 256 ms）；裸 `ort.all.min.mjs` + `jsep` 在两浏览器均慢约一倍以上（FF 2.3 s / Safari 652 ms）。WebGPU 管线仍依赖 wasm 胶水处理 CPU 算子与会话初始化，不可省略；打包后 Firefox 全包体约 30.8 MB（低于 45 MB 上限）。
 3. **统一绕过 `blob:` 动态 `import()` 拦截**：三浏览器扩展 CSP 均收口为 `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'`。Firefox（`moz-extension:`）与 Safari（`safari-web-extension:`）的 Worker 因缺少 `chrome.runtime.id` 会使 `transformers.js` `loadWasmFactory()` 走 `blob:` 包装导致 `TypeError`。构建期必须将三条协议全部注入白名单并剥离远端 CDN 引用。
 
@@ -104,7 +104,7 @@ Background (src/background.ts -> src/ai/backgroundHandlers.ts)
 ### 3.2 构建矩阵与合规守卫
 
 - **Target 矩阵**（[webpack/webpack.common.js](../webpack/webpack.common.js#L105-L296) & [src/globals.d.ts](../src/globals.d.ts#L11-L17)）：
-  - `chrome` / `chromium` / `edge`：`{ host: "offscreen", wasmAllowed: false }`，打包 `offscreen.ts`、`offscreen.html`、`aiInferenceWorker.ts` 与 `dist/ort/`；
+  - `chrome` / `chromium` / `edge`：`{ host: "offscreen", wasmAllowed: true }`，manifest 开启 `COOP same-origin` + `COEP credentialless`（`minimum_chrome_version: "113"`），打包 `offscreen.ts`、`offscreen.html`、`aiInferenceWorker.ts` 与 `dist/ort/`；
   - `firefox` / `safari`：`{ host: "inline-worker", wasmAllowed: false }`，打包 `aiInferenceWorker.ts` 与 `dist/ort/`，**不打包** `offscreen.html` 与 `js/offscreen.js`（`CleanStaleTargetArtifacts` 在切目标后清理残留）；
   - 统一 `DefinePlugin` 常量：`__BSB_LOCAL_AI_SUPPORTED__`、`__BSB_LOCAL_AI_HOST__`、`__BSB_LOCAL_AI_WASM_ALLOWED__`、`__BSB_ORT_ASSETS__`、`__BSB_LOCAL_AI_MOCK_HOST__`（仅 `development` 为 `true`）。
 - **Loader 补丁**（[webpack/stripCdnLoader.js](../webpack/stripCdnLoader.js#L13-L55)）：
@@ -150,4 +150,4 @@ Background (src/background.ts -> src/ai/backgroundHandlers.ts)
 ## 5. 测试与合规守卫覆盖
 
 - **Jest 单元测试**：`localAiPostprocess`、`localAiModelStore`、`localAiCapability`、`localAiHost`、`localAiEngine`、`localAiDetectCoordinator`、`localAiKeepalive`、`localAiJob`、`localAiProtocol`、`localAiIntegration`、`checkBundleAndLoader`、`entryImports`，覆盖滑窗后处理、Cache 流式读写、能力/变体门控、Worker 生命周期、在途合流与保活追踪、分片与后台硬杀续跑、遥测/downvote/配置变更隔离、IPC 断连映射、跨源 `iframe[name="content"]` 隔离、loader 注入与多目标产物合规检查（共 103 套件 / 1004 用例）。
-- **Playwright E2E & 构建检查**：`e2e/local-ai-host.spec.ts`（借由 `__BSB_LOCAL_AI_MOCK_HOST__` 验证宿主演进中被驱逐后的 `resuming` 与进度条 AI 片段渲染）、`e2e/popup.spec.ts`、`e2e/extension-options.spec.ts`（共 27 用例），配合 `npm run lint`、`npx tsc --noEmit --skipLibCheck` 与 `npm run check:bundle:all`（Chrome / Firefox / Safari 均 0 违规）。
+- **Playwright E2E & 构建检查**：`e2e/local-ai-host.spec.ts`（借由 `__BSB_LOCAL_AI_MOCK_HOST__` 验证宿主演进中被驱逐后的 `resuming` 与进度条 AI 片段渲染）、`e2e/popup.spec.ts`、`e2e/extension-options.spec.ts`（共 28 用例，含 Chromium MV3 `offscreen` 真实 `crossOriginIsolated` + 多线程 WASM 探针验证），配合 `npm run lint`、`npx tsc --noEmit --skipLibCheck` 与 `npm run check:bundle:all`（Chrome / Firefox / Safari 均 0 违规）。

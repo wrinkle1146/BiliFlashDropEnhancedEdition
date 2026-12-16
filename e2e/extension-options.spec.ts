@@ -654,3 +654,30 @@ test('configures local AI window overlap and toggles help explanation', async ({
     await extensionPage.reload();
     await expect(extensionPage.locator('#localAiWindowOverlap')).toHaveValue('384');
 });
+
+test('enables crossOriginIsolated multi-threaded WASM capability on Chromium options and offscreen worker', async ({
+    extensionId,
+    extensionPage,
+}) => {
+    await openOptions(extensionPage, extensionId, '#experiment');
+
+    const isolated = await extensionPage.evaluate(() => ({
+        crossOriginIsolated: globalThis.crossOriginIsolated,
+        hasSharedArrayBuffer: typeof SharedArrayBuffer === 'function',
+    }));
+    expect(isolated).toEqual({
+        crossOriginIsolated: true,
+        hasSharedArrayBuffer: true,
+    });
+
+    const wasmOption = extensionPage.locator('#localAiDevicePreference option[value="wasm"]');
+    await expect(wasmOption).toBeEnabled();
+
+    const probe = await extensionPage.evaluate(async () => {
+        return await chrome.runtime.sendMessage({ message: 'localAiProbe' });
+    });
+    expect(probe.ok).toBe(true);
+    expect(probe.caps.wasmMultiThread).toBe(true);
+    expect(probe.caps.recommendedWasmThreads).toBeGreaterThanOrEqual(2);
+    await expect(extensionPage.locator('#local-ai-settings .local-ai-status-item').nth(2)).toHaveAttribute('data-tone', 'ok');
+});
