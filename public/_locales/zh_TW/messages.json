@@ -3903,10 +3903,7 @@
         "message": "下載來源："
     },
     "localAi_hostAuto": {
-        "message": "自動（ModelScope / HF-Mirror / HF）"
-    },
-    "localAi_hostModelScope": {
-        "message": "ModelScope（魔搭）"
+        "message": "自動（HF-Mirror / HF）"
     },
     "localAi_hostHfMirror": {
         "message": "HF-Mirror"
@@ -4249,5 +4246,11 @@
     },
     "localAi_statusHostEvicted": {
         "message": "瀏覽器中斷了偵測，點擊重試"
+    },
+    "localAi_modelUpdateAvailable": {
+        "message": "偵測到模型已更新至 $1（目前快取中的權重版本較舊：$2），建議重新下載或重新匯入以啟用新版權重與後處理參數。"
+    },
+    "localAi_updateModelBtn": {
+        "message": "更新 $1 權重"
     }
 }

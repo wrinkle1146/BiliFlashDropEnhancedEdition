@@ -3,7 +3,7 @@ export type ModelVariant = "q4f16" | "fp16" | "int8" | "fp32";
 export type LocalAiDevice = "webgpu" | "wasm";
 export type LocalAiDevicePreference = "auto" | LocalAiDevice;
 
-export type LocalAiModelHost = "auto" | "modelscope" | "hf-mirror" | "huggingface" | "custom";
+export type LocalAiModelHost = "auto" | "hf-mirror" | "huggingface" | "custom";
 export type ConcreteLocalAiModelHost = Exclude<LocalAiModelHost, "auto">;
 
 export type LocalAiSensitivity = "conservative" | "balanced" | "aggressive";
@@ -30,7 +30,7 @@ export interface ModelVariantSpec {
 }
 
 export const DEFAULT_LOCAL_AI_REPO = "wrinkle1146/BSB-Subtitle-Sponsor-Detector";
-export const LOCAL_AI_MODEL_VERSION = "mmbert-small-v1";
+export const LOCAL_AI_MODEL_VERSION = "mmbert-small-v2";
 export const TRANSFORMERS_CACHE_NAME = "transformers-cache";
 
 export const SHARED_MODEL_FILES = [
@@ -106,7 +106,7 @@ export interface PostprocessConfig {
 export const DEFAULT_POSTPROCESS_CONFIG: PostprocessConfig = {
     cue_aggregation: "mean",
     threshold_target: "cue",
-    merge_gap_seconds: 2.0,
+    merge_gap_seconds: 6.0,
     min_duration_seconds: 5.0,
     window_size: 1024,
     window_overlap: 128,
@@ -205,4 +205,6 @@ export interface CachedModelStatus {
     readonly sharedBytes: number;
     readonly totalBytes: number;
     readonly postprocessConfig: PostprocessConfig;
+    readonly cachedModelVersion?: string;
+    readonly outdatedVariants?: ModelVariant[];
 }

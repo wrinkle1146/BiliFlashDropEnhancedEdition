@@ -21,6 +21,7 @@ import {
     CachedModelStatus,
     DEFAULT_LOCAL_AI_REPO,
     DeviceCaps,
+    LOCAL_AI_MODEL_VERSION,
     LocalAiDetectResult,
     LocalAiDevicePreference,
     LocalAiModelHost,
@@ -31,7 +32,7 @@ import {
     MODEL_VARIANTS,
     ModelVariant,
 } from "../../ai/types";
-import { isValidMirrorUrl } from "../../ai/urls";
+import { isValidMirrorUrl, normalizeModelHost } from "../../ai/urls";
 import Config from "../../config";
 import { CategorySkipOption } from "../../types";
 
@@ -89,7 +90,9 @@ export const LocalAiSettings: React.FC = () => {
     const [preferredVariant, setPreferredVariant] = React.useState<ModelVariant | "auto">(
         () => Config.config.localAiPreferredVariant
     );
-    const [modelHost, setModelHost] = React.useState<LocalAiModelHost>(() => Config.config.localAiModelHost);
+    const [modelHost, setModelHost] = React.useState<LocalAiModelHost>(() =>
+        normalizeModelHost(Config.config.localAiModelHost)
+    );
     const [customUrl, setCustomUrl] = React.useState<string>(
         () => Config.config.localAiCustomMirrorUrl || "http://127.0.0.1:8780"
     );
@@ -237,12 +240,13 @@ export const LocalAiSettings: React.FC = () => {
         }
     };
 
-    const handleDownload = async () => {
+    const handleDownload = async (targetVariant: ModelVariant = downloadVariant, force = false) => {
         if (modelHost === "custom" && !isValidMirrorUrl(customUrl)) {
             setErrorMessage(tLocalAi("invalidCustomUrl"));
             return;
         }
-        Config.config.localAiModelHost = modelHost;
+        const normalizedHost = normalizeModelHost(modelHost);
+        Config.config.localAiModelHost = normalizedHost;
         Config.config.localAiCustomMirrorUrl = customUrl.trim();
 
         const controller = new AbortController();
@@ -256,7 +260,7 @@ export const LocalAiSettings: React.FC = () => {
             if (navigator.storage?.estimate) {
                 const est = await navigator.storage.estimate();
                 const free = (est.quota ?? Infinity) - (est.usage ?? 0);
-                const needed = MODEL_VARIANTS[downloadVariant].approxBytes + 50_000_000;
+                const needed = MODEL_VARIANTS[targetVariant].approxBytes + 50_000_000;
                 if (Number.isFinite(free) && free < needed) {
                     setErrorMessage(tLocalAi("insufficientStorage", [formatBytes(free), formatBytes(needed)]));
                     return;
@@ -264,10 +268,11 @@ export const LocalAiSettings: React.FC = () => {
             }
 
             const res = await downloadModelToCache({
-                variant: downloadVariant,
-                host: modelHost,
+                variant: targetVariant,
+                host: normalizedHost,
                 customHostUrl: customUrl.trim(),
                 repo,
+                force,
                 signal: controller.signal,
                 onProgress: (p) => setProgress(p),
             });
@@ -276,11 +281,11 @@ export const LocalAiSettings: React.FC = () => {
             setStatusMessage(
                 res.downloadedFiles.length > 0
                     ? tLocalAi("downloadDone", [
-                        downloadVariant,
+                        targetVariant,
                         String(res.downloadedFiles.length),
                         formatBytes(res.totalBytes),
                     ])
-                    : tLocalAi("downloadAlreadyCached", downloadVariant)
+                    : tLocalAi("downloadAlreadyCached", targetVariant)
             );
         } catch (err) {
             if ((err as { name?: string })?.name === "AbortError") {
@@ -454,6 +459,10 @@ export const LocalAiSettings: React.FC = () => {
             : 0;
 
     const installedVariants = cacheStatus?.installedVariants ?? [];
+    const outdatedVariants = cacheStatus?.outdatedVariants ?? [];
+    const primaryUpdateVariant = outdatedVariants.includes(downloadVariant)
+        ? downloadVariant
+        : outdatedVariants[0];
     const capability = resolveCapability(caps, { wasmAllowed });
     const webgpuText = caps?.webgpu
         ? caps.adapterName
@@ -743,6 +752,30 @@ export const LocalAiSettings: React.FC = () => {
                     )}
                 </div>
 
+                {outdatedVariants.length > 0 && primaryUpdateVariant && (
+                    <div id="localAiUpdateBanner" className="local-ai-feedback is-warn local-ai-update-banner" role="status">
+                        <span>
+                            {tLocalAi("modelUpdateAvailable", [
+                                LOCAL_AI_MODEL_VERSION,
+                                outdatedVariants.join(", "),
+                            ])}
+                        </span>
+                        <button
+                            type="button"
+                            id="localAiUpdateModelBtn"
+                            className="local-ai-btn is-compact is-primary"
+                            disabled={busy}
+                            onClick={() => {
+                                setAcquireTab("download");
+                                setDownloadVariant(primaryUpdateVariant);
+                                void handleDownload(primaryUpdateVariant, true);
+                            }}
+                        >
+                            {tLocalAi("updateModelBtn", primaryUpdateVariant)}
+                        </button>
+                    </div>
+                )}
+
                 {selfTestResult && selfTestResult.ok && (
                     <div id="localAiSelfTestOutput" className="local-ai-selftest-card">
                         {tLocalAi("selfTestPassed", [
@@ -826,7 +859,6 @@ export const LocalAiSettings: React.FC = () => {
                                 }}
                             >
                                 <option value="auto">{tLocalAi("hostAuto")}</option>
-                                <option value="modelscope">{tLocalAi("hostModelScope")}</option>
                                 <option value="hf-mirror">{tLocalAi("hostHfMirror")}</option>
                                 <option value="huggingface">{tLocalAi("hostHuggingFace")}</option>
                                 <option value="custom">{tLocalAi("hostCustom")}</option>

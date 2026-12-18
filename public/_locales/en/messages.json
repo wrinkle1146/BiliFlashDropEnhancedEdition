@@ -3912,10 +3912,7 @@
         "message": "Download source:"
     },
     "localAi_hostAuto": {
-        "message": "Auto (ModelScope / HF-Mirror / HF)"
-    },
-    "localAi_hostModelScope": {
-        "message": "ModelScope"
+        "message": "Auto (HF-Mirror / HF)"
     },
     "localAi_hostHfMirror": {
         "message": "HF-Mirror"
@@ -4258,5 +4255,11 @@
     },
     "localAi_statusHostEvicted": {
         "message": "Browser interrupted detection, click to retry"
+    },
+    "localAi_modelUpdateAvailable": {
+        "message": "New model version $1 is available (cached weights outdated: $2). Re-download or re-import to use the updated weights and post-processing settings."
+    },
+    "localAi_updateModelBtn": {
+        "message": "Update $1"
     }
 }

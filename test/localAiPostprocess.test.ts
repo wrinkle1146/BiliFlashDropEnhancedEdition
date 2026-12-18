@@ -106,13 +106,14 @@ describe("localAi postprocess", () => {
     });
 
     test("aggregateCueProbs + mergeAndFilterCues obey gap merge and minDuration contract", () => {
-        const tokenProbs = new Float32Array([0.1, 0.2, 0.95, 0.93, 0.91, 0.97, 0.92, 0.96, 0.1]);
+        const tokenProbs = new Float32Array([0.1, 0.2, 0.95, 0.93, 0.91, 0.97, 0.92, 0.96, 0.95, 0.95, 0.1]);
         const cueSpans: Array<[number, number]> = [
             [0, 2], // 0.15
             [2, 4], // 0.94
             [4, 6], // 0.94
             [6, 8], // 0.94
-            [8, 9], // 0.10
+            [8, 10], // 0.95
+            [10, 11], // 0.10
         ];
         const cueProbs = aggregateCueProbs(tokenProbs, cueSpans);
         expect(cueProbs[0]).toBeCloseTo(0.15, 5);
@@ -121,9 +122,10 @@ describe("localAi postprocess", () => {
         const cues = [
             { from: 0, to: 5, text: "intro" },
             { from: 10, to: 13, text: "ad1" },
-            { from: 14.5, to: 18, text: "ad2" }, // gap 1.5s <= 2.0s -> merges with ad1 (10..18 = 8s >= 5s)
-            { from: 30, to: 33, text: "short_fp" }, // duration 3s < 5s -> dropped
-            { from: 40, to: 45, text: "outro" },
+            { from: 17.5, to: 21, text: "ad2" }, // gap 4.5s <= 6.0s -> merges with ad1 (10..21 = 11s >= 5s)
+            { from: 28, to: 34, text: "ad3" }, // gap 7.0s > 6.0s -> stays separate (28..34 = 6s >= 5s)
+            { from: 50, to: 53, text: "short_fp" }, // duration 3s < 5s -> dropped
+            { from: 60, to: 65, text: "outro" },
         ];
         const spans = mergeAndFilterCues(cues, cueProbs, {
             threshold: sensitivityToThreshold("balanced", DEFAULT_POSTPROCESS_CONFIG),
@@ -131,9 +133,15 @@ describe("localAi postprocess", () => {
         expect(spans).toEqual([
             {
                 start: 10,
-                end: 18,
+                end: 21,
                 confidence: 0.94,
                 cueCount: 2,
+            },
+            {
+                start: 28,
+                end: 34,
+                confidence: 0.94,
+                cueCount: 1,
             },
         ]);
     });

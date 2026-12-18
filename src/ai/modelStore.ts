@@ -2,6 +2,7 @@ import {
     CachedModelStatus,
     DEFAULT_LOCAL_AI_REPO,
     DEFAULT_POSTPROCESS_CONFIG,
+    LOCAL_AI_MODEL_VERSION,
     LocalAiModelHost,
     MODEL_VARIANT_ORDER,
     MODEL_VARIANTS,
@@ -58,6 +59,42 @@ export interface LocalImportResult {
 }
 
 const KNOWN_SHARED_SET = new Set<string>(SHARED_MODEL_FILES);
+const MODEL_META_FILE = ".bsb-model-meta.json";
+
+interface CachedModelMeta {
+    readonly sharedVersion?: string;
+    readonly variants?: Partial<Record<ModelVariant, string>>;
+}
+
+async function readCachedModelMeta(cache: ModelCacheLike, repo: string): Promise<CachedModelMeta> {
+    try {
+        const resp = await cache.match(canonicalModelUrl(repo, MODEL_META_FILE));
+        if (!resp || (typeof resp.ok === "boolean" && !resp.ok)) return {};
+        const parsed = JSON.parse(await resp.text()) as CachedModelMeta;
+        return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+async function writeCachedModelMeta(
+    cache: ModelCacheLike,
+    repo: string,
+    meta: CachedModelMeta
+): Promise<void> {
+    const body = JSON.stringify(meta, null, 2);
+    const bytes = new TextEncoder().encode(body).byteLength;
+    await cache.put(
+        canonicalModelUrl(repo, MODEL_META_FILE),
+        new Response(body, {
+            status: 200,
+            headers: {
+                "content-type": "application/json; charset=utf-8",
+                "content-length": String(bytes),
+            },
+        })
+    );
+}
 
 const ONNX_BASENAME_TO_REPO_PATH: Record<string, string> = {};
 for (const variant of MODEL_VARIANT_ORDER) {
@@ -212,15 +249,29 @@ export async function inspectCachedModel(
         }
     }
 
+    const ready = missingShared.length === 0 && installedVariants.length > 0;
+    const meta = installedVariants.length > 0 || validShared.size > 0
+        ? await readCachedModelMeta(cache, repo)
+        : {};
+    const outdatedVariants = ready
+        ? installedVariants.filter(
+            (v) =>
+                meta.sharedVersion !== LOCAL_AI_MODEL_VERSION ||
+                meta.variants?.[v] !== LOCAL_AI_MODEL_VERSION
+        )
+        : [];
+
     return {
         repo,
-        ready: missingShared.length === 0 && installedVariants.length > 0,
+        ready,
         missingShared,
         installedVariants,
         variantBytes,
         sharedBytes,
         totalBytes: sharedBytes + totalVariantBytes,
         postprocessConfig,
+        cachedModelVersion: meta.sharedVersion,
+        outdatedVariants,
     };
 }
 
@@ -377,6 +428,18 @@ export async function importLocalFilesToCache(options: {
         throw err;
     }
 
+    const prevMeta = await readCachedModelMeta(cache, repo);
+    const nextVariants: Partial<Record<ModelVariant, string>> = {
+        ...(prevMeta.variants ?? {}),
+    };
+    for (const v of completeVariants) {
+        nextVariants[v] = LOCAL_AI_MODEL_VERSION;
+    }
+    await writeCachedModelMeta(cache, repo, {
+        sharedVersion: LOCAL_AI_MODEL_VERSION,
+        variants: nextVariants,
+    });
+
     return {
         importedFiles,
         installedVariants: completeVariants,
@@ -389,6 +452,7 @@ export async function downloadModelToCache(options: {
     host: LocalAiModelHost;
     customHostUrl?: string;
     repo?: string;
+    force?: boolean;
     cacheStorage?: ModelCacheStorageLike;
     fetchImpl?: FetchLike;
     onProgress?: (progress: TransferProgress) => void;
@@ -402,6 +466,12 @@ export async function downloadModelToCache(options: {
 
     const filesToEnsure = [...SHARED_MODEL_FILES, spec.onnxFile, spec.dataFile];
     const sources = resolveHostChain(options.host, options.customHostUrl);
+    const prevMeta = await readCachedModelMeta(cache, repo);
+    const forceShared = Boolean(options.force) || prevMeta.sharedVersion !== LOCAL_AI_MODEL_VERSION;
+    const forceVariant =
+        Boolean(options.force) ||
+        prevMeta.sharedVersion !== LOCAL_AI_MODEL_VERSION ||
+        prevMeta.variants?.[options.variant] !== LOCAL_AI_MODEL_VERSION;
 
     // Estimate total bytes (exact once headers arrive; approxBytes beforehand).
     const approxSizeFor = (path: string): number => {
@@ -422,8 +492,10 @@ export async function downloadModelToCache(options: {
             }
             const path = filesToEnsure[idx];
             const key = canonicalModelUrl(repo, path);
+            const isVariantFile = path === spec.onnxFile || path === spec.dataFile;
+            const shouldForceFile = isVariantFile ? forceVariant : forceShared;
             const existing = await cache.match(key);
-            if (isUsableCachedResponse(existing)) {
+            if (!shouldForceFile && isUsableCachedResponse(existing)) {
                 const existingBytes = (await readResponseByteLength(existing)) || approxSizeFor(path);
                 completedBytes += existingBytes;
                 options.onProgress?.({
@@ -573,6 +645,17 @@ export async function downloadModelToCache(options: {
         throw err;
     }
 
+    if (downloadedFiles.length > 0) {
+        const nextVariants: Partial<Record<ModelVariant, string>> = {
+            ...(prevMeta.variants ?? {}),
+            [options.variant]: LOCAL_AI_MODEL_VERSION,
+        };
+        await writeCachedModelMeta(cache, repo, {
+            sharedVersion: LOCAL_AI_MODEL_VERSION,
+            variants: nextVariants,
+        });
+    }
+
     return { downloadedFiles, totalBytes: completedBytes };
 }
 
@@ -590,6 +673,15 @@ export async function clearCachedModel(options?: {
         let removed = 0;
         if (await cache.delete(canonicalModelUrl(repo, spec.onnxFile))) removed++;
         if (await cache.delete(canonicalModelUrl(repo, spec.dataFile))) removed++;
+        const prevMeta = await readCachedModelMeta(cache, repo);
+        if (prevMeta.variants && options.variant in prevMeta.variants) {
+            const nextVariants = { ...prevMeta.variants };
+            delete nextVariants[options.variant];
+            await writeCachedModelMeta(cache, repo, {
+                sharedVersion: prevMeta.sharedVersion,
+                variants: nextVariants,
+            });
+        }
         return removed;
     }
 

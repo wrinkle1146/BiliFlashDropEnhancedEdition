@@ -70,7 +70,7 @@ test("resumes chunked Local AI batches after host eviction and renders AI segmen
                     postprocessConfig: {
                         cue_aggregation: "mean",
                         threshold_target: "cue",
-                        merge_gap_seconds: 2,
+                        merge_gap_seconds: 6,
                         min_duration_seconds: 5,
                         window_size: 1024,
                         window_overlap: 128,

@@ -48,7 +48,7 @@ function makeFakeHost(overrides?: Partial<ComputeHost>): ComputeHost & {
                         postprocessConfig: {
                             cue_aggregation: "mean",
                             threshold_target: "cue",
-                            merge_gap_seconds: 2,
+                            merge_gap_seconds: 6,
                             min_duration_seconds: 5,
                             window_size: 1024,
                             window_overlap: 128,

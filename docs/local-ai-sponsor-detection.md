@@ -17,13 +17,13 @@
 
 ### 2.1 模型变体、评测与后端基线
 
-**主模型切换为 `mmBERT-small`（相对早期 `mmBERT-base` 体积缩小约 55%，1,363 条测试集 `@thr=0.90` 下 `Span F1@0.50` 从 `0.8073` 升至 `0.8239`、`bili_cc` `0.8782`、`whisper` `0.6712`，`Span F1@0.75` `0.7292`，边界 MAE `2.755 s`，干净视频误报 `4/314` 降至 `2/314` = `0.64%`，`Cue F1 = 0.9328`）**：
+**主模型为 `mmBERT-small`（26,911 条视频训练，含 `22,619` `bili_cc` + `7,018` `faster-whisper large-v3-turbo` 重转录；相对早期 `mmBERT-base` 体积缩小约 55%，1,363 条测试集 `@thr=0.90`、`merge_gap=6.0s` 下 `Span F1@0.50 = 0.9267`、`bili_cc` `0.9323`、`whisper` `0.9087`，`Span F1@0.75 = 0.8872`，边界 MAE `1.905 s`（`bili_cc` `1.838 s`），干净视频误报 `4/314 = 1.27%`（`@thr=0.95` 为 `3/314 = 0.96%`），`Cue F1 = 0.9432`）**：
 
 | 变体 | 打包体积 | 适用后端 | Chrome 50 视频验收（RTX 4070 Ti） | `mean \|Δp\|` vs PyTorch | Cue / Span F1@0.5 |
 | --- | ---: | --- | --- | ---: | ---: |
-| `q4f16` | **102.6 MB** | 仅 WebGPU | 首次 1.53 s · `seq=1024` **`24.8 ms`** p50 / `34.9 ms` p95 | `0.00075` | `0.9756 / 0.8101` |
-| `fp16` | **282.0 MB** | WebGPU + WASM | 首次 2.13 s · `seq=1024` **`23.4 ms`** p50 / `26.7 ms` p95 | `0.00032` | `0.9750 / 0.8101` |
-| `int8` | **171.2 MB** | WASM SIMD 4T + WebGPU | 首次 1.63 s · 动态长 **`848.3 ms`** p50 / `1,189.5 ms` p95 | `0.00055` | `0.9740 / 0.8101` |
+| `q4f16` | **102.6 MB** | 仅 WebGPU | 首次 2.44 s · `seq=1024` **`24.5 ms`** p50 / `27.9 ms` p95 | `0.00074` | `0.9770 / 0.9859` |
+| `fp16` | **282.0 MB** | WebGPU + WASM | 首次 3.13 s · `seq=1024` **`23.9 ms`** p50 / `28.3 ms` p95 | `0.00020` | `0.9753 / 0.9444` |
+| `int8` | **171.2 MB** | WASM SIMD 4T + WebGPU | 首次 2.89 s · 动态长 **`894.5 ms`** p50 / `952.8 ms` p95 | `0.00072` | `0.9757 / 0.9444` |
 | `fp32` | **563.1 MB** | WASM + WebGPU | 全精度基准权重 | — | — |
 
 架构级策略沿自前代 `mmBERT-base`（`0.31B`）在 RTX 5070 Ti 与 Apple M5 上的多后端横向实测基线（同架构/同量化算子特征不变，`mmBERT-small` 在其基础上体积与延迟再降约一半）：
@@ -41,7 +41,7 @@
 上述实测直接决定了执行策略：
 1. **多变体自适应选择**：统一支持 `q4f16`（仅 WebGPU，独显首选，102.6 MB）、`fp16`（Apple Metal WebGPU 比 `q4f16` 快 ~8 倍，且兼顾 WASM，282.0 MB）、`int8`（`DynamicQuantizeLinear` + `MatMulInteger`，保留 `mlp/Wo` 与 `classifier` 为 `fp32`，171.2 MB）、`fp32`（兼容兜底，563.1 MB）；苹果 GPU 首选 `fp16`，独立 GPU 首选 `q4f16`。
 2. **动态尾窗**：仅满窗为 1024 token，尾窗按实际 `seqLen` 传入（`padToWindowSize: false`，概率漂移 `< 0.0002`，耗时降低 60%–75%）。
-3. **可配置切窗重叠**：支持 `localAiWindowOverlap` 配置 `128 / 256 / 384 / 512`（默认 `128`），全链路透传至推理 Worker 并纳入结果缓存键（与模型版本 `mmbert-small-v1`、仓库、视频 ID、cid、灵敏度、变体、字幕指纹联合构成缓存键）。
+3. **可配置切窗重叠**：支持 `localAiWindowOverlap` 配置 `128 / 256 / 384 / 512`（默认 `128`），全链路透传至推理 Worker 并纳入结果缓存键（与模型版本 `mmbert-small-v2`、仓库、视频 ID、cid、灵敏度、变体、字幕指纹联合构成缓存键）。
 
 ### 2.2 跨浏览器可行性与实测决策（macOS Apple Silicon，`seq=1024`，`mmBERT-base fp16` 基线）
 
@@ -134,7 +134,7 @@ Background (src/background.ts -> src/ai/backgroundHandlers.ts)
 ## 4. 模型获取、字幕抓取与 UI 隔离
 
 - **模型下载与导入**：
-  - HTTP 镜像支持 `auto`（ModelScope → Hugging Face 回退）、`modelscope`、`hf-mirror`、`huggingface`、`custom`（开发期可指向 `http://127.0.0.1:xxxx`）。
+  - HTTP 镜像支持 `auto`（HF-Mirror → Hugging Face 回退）、`hf-mirror`、`huggingface`、`custom`（开发期可指向 `http://127.0.0.1:xxxx`），并通过 `.bsb-model-meta.json` 追踪缓存权重版本、提示升级并支持覆盖重下。
   - Options 支持导入导出目录（`webkitdirectory`）或多选散文件，校验 `config.json`、`tokenizer.json`、`tokenizer_config.json`、`postprocess.json` 与 `onnx/model_*.onnx` + `.onnx_data` 配对，以 `new Response(file.stream(), ...)` 流式写入 `Cache Storage`（`transformers-cache`）。
 - **字幕获取与跨源隔离**：
   - 主路径通过 `src/document/document.ts` + `subtitleCapture.ts` 在 `MAIN` world（`document_start`）被动拦截页面 `/x/player/wbi/v2` 响应，按 `${bvid}:${cid}` 缓存；漏截时通过 `localStorage.wbi_img_urls`（或 `/x/web-interface/nav`）执行 WBI 签名请求。

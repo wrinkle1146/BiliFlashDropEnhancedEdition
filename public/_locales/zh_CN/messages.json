@@ -3913,10 +3913,7 @@
         "message": "下载源："
     },
     "localAi_hostAuto": {
-        "message": "自动（ModelScope / HF-Mirror / HF）"
-    },
-    "localAi_hostModelScope": {
-        "message": "ModelScope（魔搭）"
+        "message": "自动（HF-Mirror / HF）"
     },
     "localAi_hostHfMirror": {
         "message": "HF-Mirror"
@@ -4259,5 +4256,11 @@
     },
     "localAi_statusHostEvicted": {
         "message": "浏览器中断了检测，点击重试"
+    },
+    "localAi_modelUpdateAvailable": {
+        "message": "检测到模型已更新至 $1（当前缓存中的权重版本较旧：$2），建议重新下载或重新导入以启用新版权重与后处理参数。"
+    },
+    "localAi_updateModelBtn": {
+        "message": "更新 $1 权重"
     }
 }

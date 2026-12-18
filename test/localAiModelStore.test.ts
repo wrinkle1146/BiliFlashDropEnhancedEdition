@@ -21,10 +21,12 @@ import {
 import {
     canonicalModelUrl,
     isValidMirrorUrl,
+    normalizeModelHost,
     parseCanonicalModelUrl,
     resolveFetchCandidates,
+    resolveHostChain,
 } from "../src/ai/urls";
-import { DEFAULT_LOCAL_AI_REPO } from "../src/ai/types";
+import { DEFAULT_LOCAL_AI_REPO, LOCAL_AI_MODEL_VERSION } from "../src/ai/types";
 
 class MemoryCache implements ModelCacheLike {
     private store = new Map<string, { body: string; headers: Record<string, string> }>();
@@ -107,9 +109,17 @@ describe("localAi urls & device planning", () => {
             `http://127.0.0.1:8780/${DEFAULT_LOCAL_AI_REPO}/resolve/main/onnx/model_q4f16.onnx`,
         ]);
 
-        const msCandidates = resolveFetchCandidates(key, { host: "modelscope" });
-        expect(msCandidates).toEqual([
-            `https://modelscope.cn/models/${DEFAULT_LOCAL_AI_REPO}/resolve/master/onnx/model_q4f16.onnx`,
+        expect(resolveHostChain("auto")).toEqual([
+            { host: "hf-mirror" },
+            { host: "huggingface" },
+        ]);
+        expect(normalizeModelHost("modelscope")).toBe("auto");
+        expect(resolveHostChain("modelscope" as never)).toEqual([
+            { host: "hf-mirror" },
+            { host: "huggingface" },
+        ]);
+        expect(resolveFetchCandidates(key, { host: "hf-mirror" })).toEqual([
+            `https://hf-mirror.com/${DEFAULT_LOCAL_AI_REPO}/resolve/main/onnx/model_q4f16.onnx`,
         ]);
 
         expect(isValidMirrorUrl("http://127.0.0.1:8780")).toBe(true);
@@ -281,8 +291,10 @@ describe("localAi modelStore (local import & HTTP download)", () => {
         const status = await inspectCachedModel(storage);
         expect(status.ready).toBe(true);
         expect(status.installedVariants).toEqual(["q4f16"]);
+        expect(status.cachedModelVersion).toBe(LOCAL_AI_MODEL_VERSION);
+        expect(status.outdatedVariants).toEqual([]);
 
-        // Second download skips already-cached files (0 HTTP requests)
+        // Second download skips already-cached files at current version (0 HTTP requests)
         fetchedUrls.length = 0;
         await downloadModelToCache({
             variant: "q4f16",
@@ -291,6 +303,78 @@ describe("localAi modelStore (local import & HTTP download)", () => {
             fetchImpl: fakeFetch,
         });
         expect(fetchedUrls).toHaveLength(0);
+
+        // force=true re-downloads all 6 files
+        fetchedUrls.length = 0;
+        await downloadModelToCache({
+            variant: "q4f16",
+            host: "custom",
+            customHostUrl: "http://127.0.0.1:8780",
+            force: true,
+            cacheStorage: storage,
+            fetchImpl: fakeFetch,
+        });
+        expect(fetchedUrls).toHaveLength(6);
+    });
+
+    test("inspectCachedModel flags legacy/outdated caches and downloadModelToCache upgrades them", async () => {
+        const storage = makeCacheStorage();
+        const cache = await storage.open("transformers-cache");
+        await cache.put(
+            canonicalModelUrl(DEFAULT_LOCAL_AI_REPO, "config.json"),
+            new Response(JSON.stringify({ model_type: "modernbert" }), { status: 200 })
+        );
+        await cache.put(canonicalModelUrl(DEFAULT_LOCAL_AI_REPO, "tokenizer.json"), new Response("{}", { status: 200 }));
+        await cache.put(
+            canonicalModelUrl(DEFAULT_LOCAL_AI_REPO, "tokenizer_config.json"),
+            new Response("{}", { status: 200 })
+        );
+        await cache.put(
+            canonicalModelUrl(DEFAULT_LOCAL_AI_REPO, "postprocess.json"),
+            new Response(JSON.stringify({ merge_gap_seconds: 2.0 }), { status: 200 })
+        );
+        await cache.put(
+            canonicalModelUrl(DEFAULT_LOCAL_AI_REPO, "onnx/model_fp16.onnx"),
+            new Response("old-graph", { status: 200 })
+        );
+        await cache.put(
+            canonicalModelUrl(DEFAULT_LOCAL_AI_REPO, "onnx/model_fp16.onnx_data"),
+            new Response("old-weights", { status: 200 })
+        );
+
+        const legacyStatus = await inspectCachedModel(storage);
+        expect(legacyStatus.ready).toBe(true);
+        expect(legacyStatus.outdatedVariants).toEqual(["fp16"]);
+        expect(legacyStatus.postprocessConfig.merge_gap_seconds).toBe(2.0);
+
+        const served: Record<string, string> = {
+            "http://127.0.0.1:8780/config.json": JSON.stringify({ model_type: "modernbert" }),
+            "http://127.0.0.1:8780/tokenizer.json": "{}",
+            "http://127.0.0.1:8780/tokenizer_config.json": JSON.stringify({}),
+            "http://127.0.0.1:8780/postprocess.json": JSON.stringify({ merge_gap_seconds: 6.0 }),
+            "http://127.0.0.1:8780/onnx/model_fp16.onnx": "new-graph",
+            "http://127.0.0.1:8780/onnx/model_fp16.onnx_data": "new-weights",
+        };
+        const fetchedUrls: string[] = [];
+        await downloadModelToCache({
+            variant: "fp16",
+            host: "custom",
+            customHostUrl: "http://127.0.0.1:8780",
+            cacheStorage: storage,
+            fetchImpl: async (url) => {
+                fetchedUrls.push(url);
+                return new Response(served[url], {
+                    status: 200,
+                    headers: { "content-length": String(Buffer.byteLength(served[url])) },
+                });
+            },
+        });
+        expect(fetchedUrls).toHaveLength(6);
+
+        const upgradedStatus = await inspectCachedModel(storage);
+        expect(upgradedStatus.cachedModelVersion).toBe(LOCAL_AI_MODEL_VERSION);
+        expect(upgradedStatus.outdatedVariants).toEqual([]);
+        expect(upgradedStatus.postprocessConfig.merge_gap_seconds).toBe(6.0);
     });
 });
 

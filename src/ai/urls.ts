@@ -14,16 +14,20 @@ export const CANONICAL_REVISION = "main";
 
 export const HUGGINGFACE_HOST = "https://huggingface.co/";
 export const HF_MIRROR_HOST = "https://hf-mirror.com/";
-export const MODELSCOPE_HOST = "https://modelscope.cn/models/";
-export const MODELSCOPE_REVISION = "master";
 
 export const MODEL_HOST_OPTIONS: readonly LocalAiModelHost[] = [
     "auto",
-    "modelscope",
     "hf-mirror",
     "huggingface",
     "custom",
 ];
+
+export function normalizeModelHost(host: unknown): LocalAiModelHost {
+    if (typeof host === "string" && MODEL_HOST_OPTIONS.includes(host as LocalAiModelHost)) {
+        return host as LocalAiModelHost;
+    }
+    return "auto";
+}
 
 export function isValidMirrorUrl(value: unknown): value is string {
     if (typeof value !== "string") return false;
@@ -114,8 +118,6 @@ export function resolveFetchCandidates(
             return [`${HUGGINGFACE_HOST}${parsed.repo}/resolve/${CANONICAL_REVISION}/${parsed.file}`];
         case "hf-mirror":
             return [`${HF_MIRROR_HOST}${parsed.repo}/resolve/${CANONICAL_REVISION}/${parsed.file}`];
-        case "modelscope":
-            return [`${MODELSCOPE_HOST}${parsed.repo}/resolve/${MODELSCOPE_REVISION}/${parsed.file}`];
         case "custom": {
             const base = normalizeCustomBaseUrl(source.customHostUrl);
             const rev = source.revision?.trim() || CANONICAL_REVISION;
@@ -135,16 +137,16 @@ export function resolveHostChain(
     host: LocalAiModelHost,
     customHostUrl?: string
 ): ModelSourceConfig[] {
-    if (host === "auto") {
-        // Bilibili users are predominantly in mainland China: try ModelScope -> HF-Mirror -> HuggingFace.
+    const normalized = normalizeModelHost(host);
+    if (normalized === "auto") {
+        // Bilibili users are predominantly in mainland China: try HF-Mirror -> HuggingFace.
         return [
-            { host: "modelscope" },
             { host: "hf-mirror" },
             { host: "huggingface" },
         ];
     }
-    if (host === "custom") {
+    if (normalized === "custom") {
         return [{ host: "custom", customHostUrl, customLayout: "auto" }];
     }
-    return [{ host: host as ConcreteLocalAiModelHost }];
+    return [{ host: normalized as ConcreteLocalAiModelHost }];
 }

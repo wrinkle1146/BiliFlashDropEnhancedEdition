@@ -740,6 +740,22 @@
     color: var(--lai-danger);
 }
 
+.local-ai-feedback.is-warn {
+    background: var(--lai-warn-soft);
+    border-color: var(--lai-warn-border);
+    color: var(--lai-text-strong);
+}
+
+.local-ai-update-banner {
+    margin-top: 0;
+    margin-bottom: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
 .local-ai-selftest-card {
     margin-bottom: 14px;
     padding: 9px 12px;
