@@ -205,9 +205,24 @@ interface DouyinBitRateAudioItem {
         url_list?: {
             fallback_url?: string;
             main_url?: string;
-            backup_url?: string;
+            backup_url?: string | string[];
         };
     };
+}
+
+/**
+ * Build the Douyin web aweme detail URL with the required webapp parameters.
+ * Without `device_platform=webapp&aid=6383&...`, Douyin returns HTTP 200 with
+ * `bit_rate_audio` stripped out.
+ */
+export function buildDouyinDetailUrl(awemeId: string, origin = "https://www.douyin.com"): string {
+    const base = origin.replace(/\/+$/, "");
+    return (
+        `${base}/aweme/v1/web/aweme/detail/?device_platform=webapp&aid=6383&channel=channel_pc_web` +
+        `&aweme_id=${encodeURIComponent(awemeId)}` +
+        `&request_source=600&origin_type=video_page&update_version_code=170400` +
+        `&pc_client_type=1&version_code=170400&version_name=17.4.0&cookie_enabled=true`
+    );
 }
 
 interface DouyinAwemeLike {
@@ -242,8 +257,11 @@ export function selectDouyinAudioFromAweme(
         return bwA <= bwB ? a : b;
     });
     const urlList = best.audio_meta?.url_list;
+    const backupUrls = Array.isArray(urlList?.backup_url)
+        ? urlList!.backup_url
+        : [urlList?.backup_url];
     const urls = dedupeValidUrls(
-        [urlList?.fallback_url, urlList?.main_url, urlList?.backup_url],
+        [urlList?.fallback_url, urlList?.main_url, ...backupUrls],
         origin
     );
     if (urls.length === 0) return null;
@@ -301,13 +319,127 @@ export function extractDouyinAudiosFromPayload(
     return results;
 }
 
+interface DouyinPlayerAudioItem {
+    mediaType?: string;
+    media_type?: string;
+    audioQuality?: unknown;
+    bitrate?: number;
+    codecType?: string;
+    codec_type?: string;
+    main_url?: string;
+    backup_url_1?: string;
+    backup_url?: string | string[];
+    fallback_url?: string;
+    url?: Array<string | { src?: string }>;
+}
+
+function isDouyinPlayerAudioItem(item: DouyinPlayerAudioItem | null | undefined): boolean {
+    if (!item || typeof item !== "object") return false;
+    const mediaType = String(item.mediaType ?? item.media_type ?? "").toLowerCase();
+    if (mediaType === "audio") return true;
+    if (item.audioQuality != null && item.audioQuality !== "") return true;
+    const sampleUrls: string[] = [];
+    if (typeof item.main_url === "string") sampleUrls.push(item.main_url);
+    if (typeof item.backup_url_1 === "string") sampleUrls.push(item.backup_url_1);
+    if (Array.isArray(item.url)) {
+        for (const u of item.url) {
+            if (typeof u === "string") sampleUrls.push(u);
+            else if (u && typeof u.src === "string") sampleUrls.push(u.src);
+        }
+    }
+    return sampleUrls.some((u) => u.includes("media-audio"));
+}
+
+/**
+ * Extract pure-audio stream URLs directly from Douyin's active `window.player.config`
+ * (zero API calls, zero anti-bot signing required — works for SSR `/jingxuan?modal_id=...`).
+ */
+export function extractDouyinAudioFromPlayer(
+    player: unknown,
+    expectedAwemeId: string,
+    origin = "https://www.douyin.com"
+): CapturedAudioSnapshot | null {
+    if (!player || typeof player !== "object" || !expectedAwemeId) return null;
+    const p = player as {
+        duration?: number;
+        config?: {
+            vid?: string | number;
+            awemeId?: string | number;
+            DASHPlugin?: { dashOpts?: { dynamic_video?: { playInfoList?: DouyinPlayerAudioItem[] } } };
+            definition?: { extraList?: DouyinPlayerAudioItem[] };
+        };
+    };
+    const cfg = p.config;
+    if (!cfg) return null;
+
+    const playerVid = cfg.vid != null ? String(cfg.vid) : cfg.awemeId != null ? String(cfg.awemeId) : "";
+    if (playerVid && playerVid !== expectedAwemeId) {
+        return null;
+    }
+
+    const candidates: DouyinPlayerAudioItem[] = [];
+    const playInfoList = cfg.DASHPlugin?.dashOpts?.dynamic_video?.playInfoList;
+    if (Array.isArray(playInfoList)) {
+        for (const it of playInfoList) {
+            if (isDouyinPlayerAudioItem(it)) candidates.push(it);
+        }
+    }
+    const extraList = cfg.definition?.extraList;
+    if (Array.isArray(extraList)) {
+        for (const it of extraList) {
+            if (isDouyinPlayerAudioItem(it)) candidates.push(it);
+        }
+    }
+    if (candidates.length === 0) return null;
+
+    const best = candidates.reduce((a, b) => {
+        const bwA = typeof a.bitrate === "number" && Number.isFinite(a.bitrate) ? a.bitrate : Infinity;
+        const bwB = typeof b.bitrate === "number" && Number.isFinite(b.bitrate) ? b.bitrate : Infinity;
+        return bwA <= bwB ? a : b;
+    });
+
+    const rawUrls: Array<string | null | undefined> = [
+        best.fallback_url,
+        best.main_url,
+        best.backup_url_1,
+        ...(Array.isArray(best.backup_url) ? best.backup_url : [best.backup_url]),
+    ];
+    if (Array.isArray(best.url)) {
+        for (const entry of best.url) {
+            if (typeof entry === "string") rawUrls.push(entry);
+            else if (entry && typeof entry.src === "string") rawUrls.push(entry.src);
+        }
+    }
+    const urls = dedupeValidUrls(rawUrls, origin);
+    if (urls.length === 0) return null;
+
+    const durationSec =
+        typeof p.duration === "number" && Number.isFinite(p.duration) && p.duration > 0
+            ? p.duration
+            : undefined;
+
+    return {
+        platform: "douyin",
+        videoId: expectedAwemeId,
+        cid: expectedAwemeId,
+        urls,
+        durationSec,
+        codecs: best.codec_type ?? best.codecType,
+        bandwidth: best.bitrate,
+        capturedAt: Date.now(),
+    };
+}
+
 export function isDouyinAwemeEndpoint(rawUrl: string): boolean {
     return (
         rawUrl.includes("/aweme/v1/web/aweme/detail") ||
+        rawUrl.includes("/aweme/v2/web/aweme/detail") ||
+        rawUrl.includes("/aweme/v1/web/aweme/related") ||
         rawUrl.includes("/aweme/v1/web/tab/feed") ||
         rawUrl.includes("/aweme/v1/web/aweme/post") ||
         rawUrl.includes("/aweme/v1/web/general/search") ||
-        rawUrl.includes("/aweme/v1/web/module/feed")
+        rawUrl.includes("/aweme/v1/web/module/feed") ||
+        rawUrl.includes("/aweme/v2/web/module/feed")
     );
 }
 
@@ -321,7 +453,18 @@ export function recordDouyinPayload(payload: unknown, origin?: string): number {
 
 export function getCapturedDouyinAudio(awemeId: string): CapturedAudioSnapshot | null {
     if (!awemeId) return null;
-    return douyinAudioById.get(awemeId) ?? null;
+    const fromHook = douyinAudioById.get(awemeId);
+    if (fromHook) return fromHook;
+
+    if (typeof window !== "undefined") {
+        const win = window as unknown as { player?: unknown };
+        const origin = window.location.origin || "https://www.douyin.com";
+        const fromPlayer = extractDouyinAudioFromPlayer(win.player, awemeId, origin);
+        if (fromPlayer) {
+            return fromPlayer;
+        }
+    }
+    return null;
 }
 
 /**
@@ -388,11 +531,17 @@ export function installDouyinAudioCapture(): void {
                     () => {
                         try {
                             if (this.status >= 200 && this.status < 300) {
-                                const json =
-                                    this.responseType === "json"
-                                        ? this.response
-                                        : JSON.parse(this.responseText);
-                                recordDouyinPayload(json, origin);
+                                let json: unknown = null;
+                                if (this.responseType === "json") {
+                                    json = this.response;
+                                } else if (this.responseType === "arraybuffer" && this.response instanceof ArrayBuffer) {
+                                    json = JSON.parse(new TextDecoder().decode(this.response));
+                                } else if (typeof this.responseText === "string" && this.responseText) {
+                                    json = JSON.parse(this.responseText);
+                                }
+                                if (json) {
+                                    recordDouyinPayload(json, origin);
+                                }
                             }
                         } catch {
                             // Ignore malformed or non-JSON responses.
@@ -428,6 +577,36 @@ export function installDouyinAudioCapture(): void {
                 },
                 "/"
             );
+        } else if (data.type === "fetchDouyinAudio") {
+            const awemeId = String(data.payload?.awemeId || "");
+            void (async () => {
+                let snap: CapturedAudioSnapshot | null = getCapturedDouyinAudio(awemeId);
+                if (!snap && awemeId) {
+                    try {
+                        const resp = await window.fetch(buildDouyinDetailUrl(awemeId, origin), {
+                            credentials: "include",
+                        });
+                        if (resp.ok) {
+                            const json = (await resp.json()) as { aweme_detail?: unknown };
+                            recordDouyinPayload(json, origin);
+                            snap =
+                                getCapturedDouyinAudio(awemeId) ??
+                                selectDouyinAudioFromAweme(json?.aweme_detail, origin);
+                        }
+                    } catch {
+                        // Fall through with null so isolated world can handle error reporting.
+                    }
+                }
+                window.postMessage(
+                    {
+                        source: sourceId,
+                        type: data.responseType,
+                        id: data.id,
+                        data: snap,
+                    },
+                    "/"
+                );
+            })();
         }
     });
 }

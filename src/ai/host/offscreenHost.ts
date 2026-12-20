@@ -4,6 +4,7 @@ import {
     OffscreenCommand,
     OffscreenProbeReply,
     OffscreenReply,
+    WhisperProgressPayload,
     WorkerRequest,
 } from "../offscreen/protocol";
 import { DEFAULT_LOCAL_AI_REPO } from "../types";
@@ -103,6 +104,26 @@ export class OffscreenHost implements ComputeHost {
     readonly kind = "offscreen" as const;
     readonly ephemeral = false;
     private creating: Promise<void> | null = null;
+    private progressListeners = new Map<string, (progress: WhisperProgressPayload) => void>();
+    private progressListenerInstalled = false;
+
+    private ensureProgressListener(): void {
+        if (this.progressListenerInstalled) return;
+        if (typeof chrome === "undefined" || !chrome.runtime?.onMessage?.addListener) return;
+        this.progressListenerInstalled = true;
+        chrome.runtime.onMessage.addListener((message: unknown, sender) => {
+            if (sender.id !== chrome.runtime.id || sender.tab) return false;
+            if (!message || typeof message !== "object") return false;
+            const msg = message as { message?: string; requestId?: string; done?: number; total?: number };
+            if (msg.message === "whisperProgress" && typeof msg.requestId === "string") {
+                const listener = this.progressListeners.get(msg.requestId);
+                if (listener && typeof msg.done === "number" && typeof msg.total === "number") {
+                    listener({ done: msg.done, total: msg.total });
+                }
+            }
+            return false;
+        });
+    }
 
     private async hasOffscreenDocument(): Promise<boolean> {
         const offscreen = getOffscreenApi();
@@ -212,42 +233,56 @@ export class OffscreenHost implements ComputeHost {
         await this.creating;
     }
 
-    async request<R extends OffscreenReply>(req: WorkerRequest, timeoutMs: number): Promise<R> {
+    async request<R extends OffscreenReply>(
+        req: WorkerRequest,
+        timeoutMs: number,
+        onProgress?: (progress: WhisperProgressPayload) => void
+    ): Promise<R> {
         const command = toOffscreenCommand(req);
-        await this.ensure();
-        let lastError: unknown = null;
-        for (let attempt = 0; attempt < SEND_RETRY_ATTEMPTS; attempt++) {
-            try {
-                const reply = await this.sendMessageOnce<R>(command, timeoutMs);
-                if (reply !== undefined) {
-                    return reply;
-                }
-            } catch (err) {
-                if (err instanceof HostTimeoutError) {
-                    // Terminate the stalled worker & close the offscreen document so subsequent calls recover.
-                    try {
-                        await this.sendMessageOnce(
-                            {
-                                target: OFFSCREEN_TARGET,
-                                command: "dispose",
-                                requestId: `bsb-ai-dispose-${Date.now()}`,
-                            },
-                            DISPOSE_ON_TIMEOUT_MS
-                        );
-                    } catch {
-                        // Ignore; closeDocument below forcibly tears down the offscreen context.
-                    }
-                    await this.forceCloseDocument();
-                    throw err;
-                }
-                lastError = err;
-                if (!isTransientMessagePortError(err)) {
-                    throw err;
-                }
-            }
-            await new Promise((r) => setTimeout(r, SEND_RETRY_DELAY_MS * (attempt + 1)));
+        if (onProgress) {
+            this.ensureProgressListener();
+            this.progressListeners.set(req.id, onProgress);
         }
-        throw lastError instanceof Error ? lastError : new Error("Offscreen document did not respond.");
+        try {
+            await this.ensure();
+            let lastError: unknown = null;
+            for (let attempt = 0; attempt < SEND_RETRY_ATTEMPTS; attempt++) {
+                try {
+                    const reply = await this.sendMessageOnce<R>(command, timeoutMs);
+                    if (reply !== undefined) {
+                        return reply;
+                    }
+                } catch (err) {
+                    if (err instanceof HostTimeoutError) {
+                        // Terminate the stalled worker & close the offscreen document so subsequent calls recover.
+                        try {
+                            await this.sendMessageOnce(
+                                {
+                                    target: OFFSCREEN_TARGET,
+                                    command: "dispose",
+                                    requestId: `bsb-ai-dispose-${Date.now()}`,
+                                },
+                                DISPOSE_ON_TIMEOUT_MS
+                            );
+                        } catch {
+                            // Ignore; closeDocument below forcibly tears down the offscreen context.
+                        }
+                        await this.forceCloseDocument();
+                        throw err;
+                    }
+                    lastError = err;
+                    if (!isTransientMessagePortError(err)) {
+                        throw err;
+                    }
+                }
+                await new Promise((r) => setTimeout(r, SEND_RETRY_DELAY_MS * (attempt + 1)));
+            }
+            throw lastError instanceof Error ? lastError : new Error("Offscreen document did not respond.");
+        } finally {
+            if (onProgress) {
+                this.progressListeners.delete(req.id);
+            }
+        }
     }
 
     async dispose(): Promise<void> {

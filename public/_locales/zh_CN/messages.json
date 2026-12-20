@@ -1,4 +1,16 @@
 {
+    "0": {
+        "message": "连接超时。请检查您的网络连接。如果您的网络运行正常，则可能是服务器宕机。"
+    },
+    "400": {
+        "message": "此请求无效"
+    },
+    "409": {
+        "message": "已经提交过了"
+    },
+    "502": {
+        "message": "服务器似乎已过载。请稍后再试。"
+    },
     "optionsTabLocal": {
         "message": "本地功能"
     },
@@ -40,18 +52,6 @@
     },
     "uploaderSkipIntroInvalidSeconds": {
         "message": "请输入大于 0 的有限秒数，可使用小数，此草稿不会生效。"
-    },
-    "0": {
-        "message": "连接超时。请检查您的网络连接。如果您的网络运行正常，则可能是服务器宕机。"
-    },
-    "400": {
-        "message": "此请求无效"
-    },
-    "409": {
-        "message": "已经提交过了"
-    },
-    "502": {
-        "message": "服务器似乎已过载。请稍后再试。"
     },
     "extensionUpdateTitle": {
         "message": "插件更新"
@@ -4266,6 +4266,9 @@
     "localAi_statusTranscribing": {
         "message": "端侧 AI：Whisper 语音转写中…"
     },
+    "localAi_statusTranscribingProgress": {
+        "message": "端侧 AI：Whisper 语音转写中 $1/$2"
+    },
     "localAi_statusWaitingConfirm": {
         "message": "端侧 AI：长视频等待确认转写"
     },
@@ -4386,13 +4389,43 @@
     "localAi_whisperConfirmDismissBtn": {
         "message": "忽略"
     },
-    "localAi_douyinAutoSkipped": {
-        "message": "端侧 AI 已自动跳过恰饭片段"
-    },
     "localAi_douyinSponsorDetected": {
         "message": "端侧 AI 检测到恰饭片段"
     },
-    "localAi_douyinSkipNowBtn": {
-        "message": "立即跳过"
+    "localAi_whisperNoteTiny": {
+        "message": "中文音频可能出现重复识别，建议优先选择 Base 或 Small。"
+    },
+    "localAi_whisperNoteBase": {
+        "message": "默认推荐，体积小、速度快，恰饭检测表现稳定。"
+    },
+    "localAi_whisperNoteSmall": {
+        "message": "中文识别精度与速度的推荐甜点，兼容 WASM 与 WebGPU。"
+    },
+    "localAi_whisperNoteLargeV3Turbo": {
+        "message": "4 层解码器，识别质量最高；仅支持 WebGPU（约 1.6 GB）。"
+    },
+    "localAi_hostModelScope": {
+        "message": "ModelScope（魔搭）"
+    },
+    "localAi_whisperHostAuto": {
+        "message": "自动（HF-Mirror / HuggingFace）"
+    },
+    "localAi_whisperModelScopeRepoLabel": {
+        "message": "ModelScope 命名空间或仓库名"
+    },
+    "localAi_whisperModelScopeRepoHint": {
+        "message": "填命名空间（如 your-name）会映射到 $1；也可直接填完整仓库（owner/repo），留空则按原仓库路径请求。"
+    },
+    "localAi_whisperImportDesc": {
+        "message": "选择已下载的 Whisper 模型目录或文件（需包含 config.json、generation_config.json、preprocessor_config.json、tokenizer.json、tokenizer_config.json 及成对的 encoder/decoder .onnx 文件），流式写入本地缓存。"
+    },
+    "localAi_whisperImportSuccess": {
+        "message": "已导入 $1（$2），共 $3"
+    },
+    "localAi_whisperNoWeightsInstalled": {
+        "message": "尚未安装任何 Whisper 模型权重"
+    },
+    "localAi_douyinPopupStatus": {
+        "message": "抖音网页版（仅端侧 AI，不查询服务器）"
     }
 }

@@ -5,6 +5,7 @@ import {
     Tensor,
 } from "@huggingface/transformers";
 import { buildFullWindowBenchmarkCues, LocalAiBenchmarkRowResult } from "../benchmark";
+import { WHISPER_TARGET_SAMPLE_RATE } from "../whisper/audioDecode";
 import { isWasmAllowed } from "../capability";
 import { ExecutionPlanError, probeDeviceCaps, resolveExecutionPlan, variantSupportsDevice } from "../device";
 import { inspectCachedModel } from "../modelStore";
@@ -34,13 +35,14 @@ import {
     LOCAL_AI_SELF_TEST_CUES,
     validateProtocolVersion,
     WindowPartial,
+    WorkerProgressEvent,
     WorkerReply,
     WorkerRequest,
 } from "./protocol";
 
 interface WorkerGlobalLike {
     addEventListener(type: "message", listener: (event: MessageEvent<WorkerRequest>) => void): void;
-    postMessage(message: WorkerReply): void;
+    postMessage(message: WorkerReply | WorkerProgressEvent): void;
 }
 
 const workerScope = self as unknown as WorkerGlobalLike;
@@ -656,7 +658,7 @@ workerScope.addEventListener("message", (event: MessageEvent<WorkerRequest>) => 
             }
             const result = await runWhisperTranscribe({
                 pcm: req.pcm,
-                audioSec: req.audioSec ?? req.pcm.length / 16_000,
+                audioSec: req.audioSec ?? req.pcm.length / WHISPER_TARGET_SAMPLE_RATE,
                 modelId: req.modelId,
                 devicePreference: req.devicePreference,
                 language: req.language,
@@ -664,6 +666,14 @@ workerScope.addEventListener("message", (event: MessageEvent<WorkerRequest>) => 
                 chunkLengthSec: req.chunkLengthSec,
                 strideLengthSec: req.strideLengthSec,
                 configureEnv: (wasmThreads) => configureEnv(req.ortMjsUrl, req.ortWasmUrl, wasmThreads),
+                onProgress: ({ done, total }) => {
+                    workerScope.postMessage({
+                        type: "whisperProgress",
+                        id: req.id,
+                        done,
+                        total,
+                    });
+                },
             });
             workerScope.postMessage({
                 type: "whisperTranscribe",

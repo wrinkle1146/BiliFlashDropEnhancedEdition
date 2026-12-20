@@ -1,4 +1,4 @@
-import type { OffscreenReply, WorkerRequest } from "../offscreen/protocol";
+import type { OffscreenReply, WhisperProgressPayload, WorkerRequest } from "../offscreen/protocol";
 
 export type HostKind = "offscreen" | "inline-worker";
 
@@ -16,7 +16,11 @@ export interface ComputeHost {
     /** Idempotently prepare the compute host (e.g. create offscreen document or inline worker). */
     ensure(): Promise<void>;
     /** Send one request and await one reply; throws HostTimeoutError if timeoutMs elapses. */
-    request<R extends OffscreenReply>(req: WorkerRequest, timeoutMs: number): Promise<R>;
+    request<R extends OffscreenReply>(
+        req: WorkerRequest,
+        timeoutMs: number,
+        onProgress?: (progress: WhisperProgressPayload) => void
+    ): Promise<R>;
     /** Tear down the host context and release its memory; must tolerate repeated calls. */
     dispose(): Promise<void>;
 }

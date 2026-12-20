@@ -1,4 +1,16 @@
 {
+    "0": {
+        "message": "連接超時。請檢查您的網路連接。如果您的網路執行正常，則可能是伺服器當機。"
+    },
+    "400": {
+        "message": "此請求無效"
+    },
+    "409": {
+        "message": "已經提交過了"
+    },
+    "502": {
+        "message": "伺服器似乎已過載。請稍後再試。"
+    },
     "optionsTabLocal": {
         "message": "本機功能"
     },
@@ -40,18 +52,6 @@
     },
     "uploaderSkipIntroInvalidSeconds": {
         "message": "請輸入大於 0 的有限秒數，可使用小數，此草稿不會生效。"
-    },
-    "0": {
-        "message": "連接超時。請檢查您的網路連接。如果您的網路執行正常，則可能是伺服器當機。"
-    },
-    "400": {
-        "message": "此請求無效"
-    },
-    "409": {
-        "message": "已經提交過了"
-    },
-    "502": {
-        "message": "伺服器似乎已過載。請稍後再試。"
     },
     "extensionUpdateTitle": {
         "message": "擴充功能更新"
@@ -4252,5 +4252,158 @@
     },
     "localAi_updateModelBtn": {
         "message": "更新 $1 權重"
+    },
+    "localAi_whisperCachedTag": {
+        "message": "Whisper 快取"
+    },
+    "localAi_whisperSectionTitle": {
+        "message": "Whisper 端側語音轉寫（無字幕備援）"
+    },
+    "localAi_whisperSectionDesc": {
+        "message": "優先使用平台既有字幕（B站 CC / AI 字幕）；無字幕時按需使用本機 Whisper 模型轉寫後再偵測恰飯片段。"
+    },
+    "localAi_whisperModelLabel": {
+        "message": "Whisper 模型大小"
+    },
+    "localAi_whisperDeviceLabel": {
+        "message": "轉寫運算裝置"
+    },
+    "localAi_whisperLanguageLabel": {
+        "message": "辨識語言"
+    },
+    "localAi_whisperLangZh": {
+        "message": "中文 (zh)"
+    },
+    "localAi_whisperLangEn": {
+        "message": "English (en)"
+    },
+    "localAi_whisperLangJa": {
+        "message": "日本語 (ja)"
+    },
+    "localAi_whisperCacheTtlLabel": {
+        "message": "轉寫結果快取時長"
+    },
+    "localAi_whisperCacheTtl1d": {
+        "message": "1 天"
+    },
+    "localAi_whisperCacheTtl7d": {
+        "message": "7 天（預設）"
+    },
+    "localAi_whisperCacheTtl30d": {
+        "message": "30 天"
+    },
+    "localAi_whisperCacheTtlForever": {
+        "message": "永不過期"
+    },
+    "localAi_whisperBiliThresholdLabel": {
+        "message": "B站長影片確認門檻（分鐘）"
+    },
+    "localAi_whisperBiliThresholdHint": {
+        "message": "預設 10 分鐘：超過此時長會先提示確認再啟動轉寫；填 0 表示始終自動轉寫，填 -1 表示每次皆需確認。"
+    },
+    "localAi_whisperDownloadBtn": {
+        "message": "下載 $1 ($2)"
+    },
+    "localAi_whisperDeleteWeightsBtn": {
+        "message": "刪除該模型權重"
+    },
+    "localAi_whisperClearTranscriptCacheBtn": {
+        "message": "清除轉寫快取"
+    },
+    "localAi_whisperDownloadSuccess": {
+        "message": "已下載 $1 ($2)，共 $3"
+    },
+    "localAi_whisperWeightsCleared": {
+        "message": "已清除 $1 的本機權重快取"
+    },
+    "localAi_whisperTranscriptCacheCleared": {
+        "message": "已清除 Whisper 轉寫結果快取"
+    },
+    "localAi_whisperDeviceUnsupported": {
+        "message": "所選 Whisper 模型不支援目前運算裝置"
+    },
+    "localAi_whisperTurboDowngradeHint": {
+        "message": "目前環境不支援 WebGPU，執行時將自動降級為 Whisper Small (WASM)"
+    },
+    "localAi_whisperDouyinTitle": {
+        "message": "抖音網頁版支援與觸發策略"
+    },
+    "localAi_whisperDouyinDesc": {
+        "message": "開啟時將要求 douyin.com 存取權限；僅在影片符合累計播放時長條件後才啟動轉寫，避免快速滑動浪費算力。"
+    },
+    "localAi_whisperDouyinDelayLabel": {
+        "message": "累計播放觸發延遲"
+    },
+    "localAi_whisperDouyinMinDurLabel": {
+        "message": "最短影片時長"
+    },
+    "localAi_whisperDouyinMinRatioLabel": {
+        "message": "最小已播比例"
+    },
+    "localAi_whisperDefaultTag": {
+        "message": "預設"
+    },
+    "localAi_whisperDouyinPermissionDenied": {
+        "message": "未授予 douyin.com 權限，已保持關閉"
+    },
+    "localAi_whisperDouyinSyncFailed": {
+        "message": "註冊抖音腳本失敗：$1"
+    },
+    "localAi_whisperDouyinEnabledMsg": {
+        "message": "已啟用抖音網頁版支援，重新整理抖音分頁生效"
+    },
+    "localAi_whisperDouyinDisabledMsg": {
+        "message": "已關閉抖音網頁版支援"
+    },
+    "localAi_whisperLongVideoPrompt": {
+        "message": "此影片無字幕且時長約 $1 分鐘，本機轉寫預計耗時 $2，是否開始分析？"
+    },
+    "localAi_whisperEtaSeconds": {
+        "message": "$1 秒"
+    },
+    "localAi_whisperEtaMinutes": {
+        "message": "$1 分鐘"
+    },
+    "localAi_whisperConfirmStartBtn": {
+        "message": "開始分析"
+    },
+    "localAi_whisperConfirmDismissBtn": {
+        "message": "忽略"
+    },
+    "localAi_douyinSponsorDetected": {
+        "message": "端側 AI 偵測到恰飯片段"
+    },
+    "localAi_whisperNoteTiny": {
+        "message": "中文音訊可能出現重複辨識，建議優先選擇 Base 或 Small。"
+    },
+    "localAi_whisperNoteBase": {
+        "message": "預設推薦，體積小、速度快，恰飯偵測表現穩定。"
+    },
+    "localAi_whisperNoteSmall": {
+        "message": "中文辨識精度與速度的推薦甜區，相容 WASM 與 WebGPU。"
+    },
+    "localAi_whisperNoteLargeV3Turbo": {
+        "message": "4 層解碼器，辨識品質最高；僅支援 WebGPU（約 1.6 GB）。"
+    },
+    "localAi_whisperHostAuto": {
+        "message": "自動（HF-Mirror / HuggingFace）"
+    },
+    "localAi_whisperModelScopeRepoLabel": {
+        "message": "ModelScope 命名空間或儲存庫名稱"
+    },
+    "localAi_whisperModelScopeRepoHint": {
+        "message": "填命名空間（如 your-name）會對應到 $1；也可直接填完整儲存庫（owner/repo），留空則按原儲存庫路徑請求。"
+    },
+    "localAi_whisperImportDesc": {
+        "message": "選擇已下載的 Whisper 模型目錄或檔案（需包含 config.json、generation_config.json、preprocessor_config.json、tokenizer.json、tokenizer_config.json 及成對的 encoder/decoder .onnx 檔案），串流寫入本機快取。"
+    },
+    "localAi_whisperImportSuccess": {
+        "message": "已匯入 $1（$2），共 $3"
+    },
+    "localAi_whisperNoWeightsInstalled": {
+        "message": "尚未安裝任何 Whisper 模型權重"
+    },
+    "localAi_douyinPopupStatus": {
+        "message": "抖音網頁版（僅端側 AI，不查詢伺服器）"
     }
 }

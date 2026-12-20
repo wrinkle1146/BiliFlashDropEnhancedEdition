@@ -6,14 +6,17 @@ import type {
     OffscreenDisposeReply,
     OffscreenProbeReply,
     OffscreenReply,
+    WhisperProgressPayload,
+    WorkerProgressEvent,
     WorkerReply,
     WorkerRequest,
 } from "./protocol";
 
 export class WorkerRunner {
     private worker: Worker | null = null;
-    private lastWorkerDevice: string | null = null;
+    private lastActualDevice: "webgpu" | "wasm" | null = null;
     private pending = new Map<string, (reply: OffscreenReply) => void>();
+    private progressListeners = new Map<string, (progress: WhisperProgressPayload) => void>();
     // Serialize detect/benchmark calls so only one model run executes at a time.
     private queueTail: Promise<void> = Promise.resolve();
 
@@ -24,7 +27,7 @@ export class WorkerRunner {
             this.worker.terminate();
             this.worker = null;
         }
-        this.lastWorkerDevice = null;
+        this.lastActualDevice = null;
         for (const [, resolve] of this.pending) {
             resolve({
                 ok: false,
@@ -33,17 +36,24 @@ export class WorkerRunner {
             });
         }
         this.pending.clear();
+        this.progressListeners.clear();
     }
 
     private getWorker(): Worker {
         if (this.worker) return this.worker;
         const w = new Worker(this.getWorkerUrl());
-        w.addEventListener("message", (event: MessageEvent<WorkerReply>) => {
+        w.addEventListener("message", (event: MessageEvent<WorkerReply | WorkerProgressEvent>) => {
             const msg = event.data;
             if (!msg || typeof msg !== "object" || !msg.id) return;
+            if (msg.type === "whisperProgress") {
+                const listener = this.progressListeners.get(msg.id);
+                listener?.({ done: msg.done, total: msg.total });
+                return;
+            }
             const resolve = this.pending.get(msg.id);
             if (!resolve) return;
             this.pending.delete(msg.id);
+            this.progressListeners.delete(msg.id);
             resolve(msg.result);
         });
         w.addEventListener("error", (event: ErrorEvent) => {
@@ -53,10 +63,16 @@ export class WorkerRunner {
         return w;
     }
 
-    private callWorker<R extends OffscreenReply>(req: WorkerRequest): Promise<R> {
+    private callWorker<R extends OffscreenReply>(
+        req: WorkerRequest,
+        onProgress?: (progress: WhisperProgressPayload) => void
+    ): Promise<R> {
         return new Promise<R>((resolve) => {
             const w = this.getWorker();
             this.pending.set(req.id, resolve as (reply: OffscreenReply) => void);
+            if (onProgress) {
+                this.progressListeners.set(req.id, onProgress);
+            }
             if (req.type === "whisperTranscribe" && req.pcm instanceof Float32Array) {
                 w.postMessage(req, [req.pcm.buffer]);
             } else {
@@ -83,7 +99,10 @@ export class WorkerRunner {
         this.resetWorker("Disposed");
     }
 
-    async request<R extends OffscreenReply>(req: WorkerRequest): Promise<R> {
+    async request<R extends OffscreenReply>(
+        req: WorkerRequest,
+        onProgress?: (progress: WhisperProgressPayload) => void
+    ): Promise<R> {
         if (req.type === "dispose") {
             this.dispose();
             return { ok: true } as OffscreenDisposeReply as R;
@@ -93,26 +112,39 @@ export class WorkerRunner {
         }
         if (req.type === "detect" || req.type === "detectWindows" || req.type === "whisperTranscribe") {
             return this.enqueue(async () => {
-                // Recreate worker when switching between webgpu (1T) and wasm (4T) so Emscripten
-                // initializes its pthread pool cleanly for WASM multi-threading.
-                if (this.lastWorkerDevice && this.lastWorkerDevice !== req.devicePreference) {
+                // Only recreate the worker when an explicit concrete device preference flips
+                // against the previously initialized runtime (e.g. webgpu <-> wasm). Avoid tearing
+                // down GB-scale models when comparing unresolved "auto" vs concrete "webgpu".
+                if (
+                    this.lastActualDevice &&
+                    (req.devicePreference === "webgpu" || req.devicePreference === "wasm") &&
+                    req.devicePreference !== this.lastActualDevice
+                ) {
                     this.resetWorker("Switching execution device");
                 }
-                this.lastWorkerDevice = req.devicePreference;
-                if (req.type === "detect") {
-                    return this.callWorker<LocalAiDetectResult>(req);
+                const res =
+                    req.type === "detect"
+                        ? await this.callWorker<LocalAiDetectResult>(req)
+                        : req.type === "detectWindows"
+                            ? await this.callWorker<DetectWindowsResult>(req)
+                            : await this.callWorker<WhisperTranscribeResult>(req, onProgress);
+                if (res && typeof res === "object" && "ok" in res && res.ok) {
+                    const resolved =
+                        "actualDevice" in res && (res.actualDevice === "webgpu" || res.actualDevice === "wasm")
+                            ? res.actualDevice
+                            : "device" in res && (res.device === "webgpu" || res.device === "wasm")
+                                ? res.device
+                                : null;
+                    if (resolved) this.lastActualDevice = resolved;
                 }
-                if (req.type === "detectWindows") {
-                    return this.callWorker<DetectWindowsResult>(req);
-                }
-                return this.callWorker<WhisperTranscribeResult>(req);
+                return res;
             }) as Promise<R>;
         }
         return this.enqueue(async () => {
             // Always start each benchmark cell in a fresh Worker so ORT WASM pthread pool
             // and WebGPU shader/memory caches don't leak across (variant, device) combinations.
             this.resetWorker("Fresh worker for benchmark");
-            this.lastWorkerDevice = req.device;
+            this.lastActualDevice = req.device;
             const res = await this.callWorker<LocalAiBenchmarkRowResult>(req);
             this.resetWorker("Benchmark cell complete");
             return res;

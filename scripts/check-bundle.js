@@ -149,7 +149,7 @@ function checkBundle(distDir, browserRaw = "chrome") {
             );
         }
 
-        for (const entryName of ["js/background.js", "js/content.js"]) {
+        for (const entryName of ["js/background.js", "js/content.js", "js/content-douyin.js", "js/document-douyin.js"]) {
             const entryPath = path.join(distDir, entryName);
             if (fs.existsSync(entryPath) && fs.readFileSync(entryPath, "utf8").includes("onnxruntime")) {
                 violations.push(`${entryName} must not bundle onnxruntime`);

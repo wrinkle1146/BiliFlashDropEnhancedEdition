@@ -1,5 +1,5 @@
-import type { SubtitleCue } from "../types";
-import type { WhisperModelId } from "./types";
+import type { LocalAiDevice, SubtitleCue } from "../types";
+import { DEFAULT_WHISPER_LANGUAGE, WhisperModelId } from "./types";
 
 export const WHISPER_CACHE_HOUR_MS = 60 * 60 * 1000;
 export const WHISPER_CACHE_MAX_STORAGE_TTL_MS = 365 * 24 * WHISPER_CACHE_HOUR_MS;
@@ -11,6 +11,7 @@ export interface WhisperCacheEntry {
     readonly cues: SubtitleCue[];
     readonly cachedAt: number;
     readonly audioSec?: number;
+    readonly device?: LocalAiDevice;
 }
 
 export interface WhisperCacheKeyParams {
@@ -32,7 +33,7 @@ export interface WhisperCacheBackingStore {
  * Excludes execution device (`wasm` vs `webgpu`) since both yield equivalent transcripts.
  */
 export function buildWhisperCacheKey(params: WhisperCacheKeyParams): string {
-    const lang = (params.language || "zh").trim().toLowerCase() || "zh";
+    const lang = (params.language || DEFAULT_WHISPER_LANGUAGE).trim().toLowerCase() || DEFAULT_WHISPER_LANGUAGE;
     return ["whisper", params.modelId, params.videoId, params.cid || params.videoId, lang].join("|");
 }
 
@@ -59,12 +60,18 @@ export class WhisperResultCache {
         return entry;
     }
 
-    async set(params: WhisperCacheKeyParams, cues: SubtitleCue[], audioSec?: number): Promise<void> {
+    async set(
+        params: WhisperCacheKeyParams,
+        cues: SubtitleCue[],
+        audioSec?: number,
+        device?: LocalAiDevice
+    ): Promise<void> {
         const key = buildWhisperCacheKey(params);
         await this.store.set(key, {
             cues,
             cachedAt: this.now(),
             audioSec,
+            device,
         });
     }
 

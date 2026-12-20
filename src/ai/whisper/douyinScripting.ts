@@ -5,7 +5,7 @@ export const DOUYIN_CONTENT_SCRIPT_ID = "bsb-douyin-content";
 interface ScriptingApiLike {
     registerContentScripts?: (scripts: Array<Record<string, unknown>>) => Promise<void>;
     unregisterContentScripts?: (filter: { ids?: string[] }) => Promise<void>;
-    getRegisteredContentScripts?: (filter?: { ids?: string[] }) => Promise<Array<{ id: string }>>;
+    getRegisteredContentScripts?: (filter?: { ids?: string[] }) => Promise<Array<{ id: string; css?: string[]; js?: string[] }>>;
 }
 
 function getScriptingApi(): ScriptingApiLike | null {
@@ -29,7 +29,7 @@ export async function hasDouyinHostPermission(): Promise<boolean> {
 export async function requestDouyinHostPermission(): Promise<boolean> {
     if (typeof chrome === "undefined" || !chrome.permissions?.request) return false;
     return new Promise((resolve) => {
-        chrome.permissions.request({ origins: [DOUYIN_ORIGIN_PATTERN] }, (granted) => {
+        chrome.permissions.request({ origins: [DOUYIN_ORIGIN_PATTERN], permissions: [] }, (granted) => {
             void chrome.runtime?.lastError;
             resolve(Boolean(granted));
         });
@@ -57,22 +57,53 @@ export async function syncDouyinContentScripts(enabled: boolean): Promise<{ ok: 
     }
 
     const ids = [DOUYIN_MAIN_SCRIPT_ID, DOUYIN_CONTENT_SCRIPT_ID];
+    let existing: Array<{ id: string; css?: string[]; js?: string[] }> = [];
     try {
-        const existing = (await scripting.getRegisteredContentScripts?.({ ids })) ?? [];
-        if (existing.length > 0) {
-            await scripting.unregisterContentScripts?.({ ids: existing.map((s) => s.id) });
-        }
+        existing = (await scripting.getRegisteredContentScripts?.({ ids })) ?? [];
     } catch {
-        // Ignore if not previously registered.
+        existing = [];
     }
 
     if (!enabled) {
+        if (existing.length > 0) {
+            try {
+                await scripting.unregisterContentScripts?.({ ids: existing.map((s) => s.id) });
+            } catch {
+                // Ignore if already unregistered.
+            }
+        }
         return { ok: true };
     }
 
     const granted = await hasDouyinHostPermission();
     if (!granted) {
+        if (existing.length > 0) {
+            try {
+                await scripting.unregisterContentScripts?.({ ids: existing.map((s) => s.id) });
+            } catch {
+                // Ignore cleanup failure.
+            }
+        }
         return { ok: false, reason: "permission-not-granted" };
+    }
+
+    // Idempotent guard: skip unregister/register churn on MV3 SW wakeups when already aligned.
+    const mainScript = existing.find((s) => s.id === DOUYIN_MAIN_SCRIPT_ID);
+    const contentScript = existing.find((s) => s.id === DOUYIN_CONTENT_SCRIPT_ID);
+    const alreadyAligned =
+        Boolean(mainScript?.js?.includes("js/document-douyin.js")) &&
+        Boolean(contentScript?.js?.includes("js/content-douyin.js")) &&
+        Boolean(contentScript?.css?.includes("content.css"));
+    if (alreadyAligned) {
+        return { ok: true };
+    }
+
+    if (existing.length > 0) {
+        try {
+            await scripting.unregisterContentScripts?.({ ids: existing.map((s) => s.id) });
+        } catch {
+            // Ignore if not previously registered.
+        }
     }
 
     try {
@@ -88,6 +119,7 @@ export async function syncDouyinContentScripts(enabled: boolean): Promise<{ ok: 
             {
                 id: DOUYIN_CONTENT_SCRIPT_ID,
                 matches: [DOUYIN_ORIGIN_PATTERN],
+                css: ["content.css"],
                 js: ["js/content-douyin.js"],
                 runAt: "document_idle",
                 world: "ISOLATED",

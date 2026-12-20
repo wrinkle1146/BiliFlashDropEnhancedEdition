@@ -19,6 +19,10 @@ const BVID_REGEX = /^(BV1[a-zA-Z0-9]{9})$/;
 const VIDEO_PATH_REGEX = /^\/video\/((BV1[a-zA-Z0-9]{9})|(av\d+)|((ss\d+)|(ep\d+)))\/?/;
 const BANGUMI_PATH_REGEX = /^\/bangumi\/play\/((ss\d+)|(ep\d+))\/?/;
 
+export function isDouyinVideoId(videoId: string | null | undefined): boolean {
+    return typeof videoId === "string" && videoId.startsWith("douyin:");
+}
+
 export function parseBvidAndCidFromVideoId(videoId: NewVideoID): { bvId: BVID; cid: CID | null } {
     if (!videoId) {
         return { bvId: null as unknown as BVID, cid: null };

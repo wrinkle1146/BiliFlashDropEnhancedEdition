@@ -151,7 +151,9 @@ class VideoInfo extends React.Component<VideoInfoProps, VideoInfoState> {
             case "fetching-subtitle":
                 return tLocalAi("statusFetchingSubtitle");
             case "transcribing":
-                return tLocalAi("statusTranscribing");
+                return st.progress && st.progress.total > 0
+                    ? tLocalAi("statusTranscribingProgress", [String(st.progress.done), String(st.progress.total)])
+                    : tLocalAi("statusTranscribing");
             case "waiting-confirm":
                 return tLocalAi("statusWaitingConfirm");
             case "inferring":

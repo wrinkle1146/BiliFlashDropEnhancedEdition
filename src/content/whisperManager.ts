@@ -1,16 +1,75 @@
 import { tLocalAi } from "../ai/i18n";
-import { startLocalAiKeepaliveSession } from "../ai/keepalive";
 import type { SubtitleCue } from "../ai/types";
-import { arrayBufferToBase64, fetchAudioArrayBuffer } from "../ai/whisper/audioDecode";
 import { estimateWhisperTranscribeSec, normalizeWhisperModelId } from "../ai/whisper/models";
 import { evaluateBilibiliWhisperTrigger } from "../ai/whisper/triggerPolicy";
-import type { WhisperModelId, WhisperTranscribeResult } from "../ai/whisper/types";
+import { DEFAULT_WHISPER_LANGUAGE, WhisperModelId, WhisperTranscribeResult } from "../ai/whisper/types";
 import Config from "../config";
 import type { CapturedAudioSnapshot } from "../document/audioCapture";
 import { getPropertyFromWindow } from "../utils/injectedScriptMessageUtils";
 import { getVideo } from "../utils/video";
+import { runWhisperWithPageFetchFallback } from "./aiMessaging";
 
 const CONFIRM_BANNER_ID = "bsb-whisper-confirm-banner";
+const CONFIRM_BANNER_STYLE_ATTR = "data-bsb-whisper-banner-style";
+const CONFIRM_BANNER_CSS = `
+#${CONFIRM_BANNER_ID} {
+    position: absolute;
+    left: 50%;
+    bottom: 64px;
+    transform: translateX(-50%);
+    z-index: 80;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    background: rgba(20, 22, 26, 0.92);
+    color: #f5f7fa;
+    font-size: 13px;
+    line-height: 1.4;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    backdrop-filter: blur(6px);
+    max-width: 90%;
+    pointer-events: auto;
+}
+[data-screen="full"] #${CONFIRM_BANNER_ID},
+[data-screen="web"] #${CONFIRM_BANNER_ID} {
+    bottom: 88px;
+}
+#${CONFIRM_BANNER_ID} .bsb-whisper-confirm-btn {
+    padding: 4px 10px;
+    border-radius: 5px;
+    border: none;
+    background: #00aeec;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+#${CONFIRM_BANNER_ID} .bsb-whisper-dismiss-btn {
+    padding: 4px 10px;
+    border-radius: 5px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: transparent;
+    color: #d0d5dd;
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+`;
+
+function ensureConfirmBannerStyles(): void {
+    if (typeof document === "undefined") return;
+    const head = document.head || document.documentElement;
+    if (!head || head.querySelector(`style[${CONFIRM_BANNER_STYLE_ATTR}]`)) return;
+    const style = document.createElement("style");
+    style.setAttribute(CONFIRM_BANNER_STYLE_ATTR, "1");
+    style.textContent = CONFIRM_BANNER_CSS;
+    head.appendChild(style);
+}
+
+// Session-only: intentionally cleared on content script reload (navigation).
 const suppressedBvids = new Set<string>();
 
 export function removeWhisperConfirmBanner(): void {
@@ -38,28 +97,41 @@ export async function getCapturedBilibiliAudioFromWindow(
     );
 }
 
-function sendWhisperTranscribeMessage(payload: Record<string, unknown>): Promise<WhisperTranscribeResult> {
-    return new Promise((resolve) => {
-        try {
-            chrome.runtime.sendMessage(payload, (response) => {
-                const err = chrome.runtime.lastError;
-                if (err || !response) {
-                    resolve({
-                        ok: false,
-                        code: "worker-error",
-                        message: err?.message || "No response from background Whisper worker.",
-                    });
-                    return;
-                }
-                resolve(response as WhisperTranscribeResult);
-            });
-        } catch (err) {
-            resolve({
-                ok: false,
-                code: "worker-error",
-                message: err instanceof Error ? err.message : String(err),
-            });
-        }
+async function waitForCapturedBilibiliAudio(
+    bvid: string,
+    cid: string,
+    maxWaitMs = 1200
+): Promise<CapturedAudioSnapshot | null> {
+    const deadline = Date.now() + maxWaitMs;
+    while (Date.now() < deadline) {
+        const remaining = deadline - Date.now();
+        const snap = await getCapturedBilibiliAudioFromWindow(bvid, cid, Math.min(400, remaining));
+        if (snap && snap.urls.length > 0) return snap;
+        const leftAfterPoll = deadline - Date.now();
+        if (leftAfterPoll <= 0) break;
+        await new Promise((r) => setTimeout(r, Math.min(200, leftAfterPoll)));
+    }
+    return null;
+}
+
+async function waitForVideoDuration(videoEl: HTMLVideoElement | null, maxWaitMs = 1000): Promise<number> {
+    if (!videoEl) return 0;
+    if (Number.isFinite(videoEl.duration) && videoEl.duration > 0) {
+        return videoEl.duration;
+    }
+    return new Promise<number>((resolve) => {
+        let settled = false;
+        const finish = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            videoEl.removeEventListener("loadedmetadata", finish);
+            videoEl.removeEventListener("durationchange", finish);
+            resolve(Number.isFinite(videoEl.duration) && videoEl.duration > 0 ? videoEl.duration : 0);
+        };
+        const timer = setTimeout(finish, maxWaitMs);
+        videoEl.addEventListener("loadedmetadata", finish, { once: true });
+        videoEl.addEventListener("durationchange", finish, { once: true });
     });
 }
 
@@ -90,29 +162,10 @@ function showBilibiliConfirmBanner(params: {
         document.body;
     if (!host) return;
 
+    ensureConfirmBannerStyles();
     const banner = document.createElement("div");
     banner.id = CONFIRM_BANNER_ID;
     banner.setAttribute("role", "status");
-    Object.assign(banner.style, {
-        position: "absolute",
-        left: "50%",
-        bottom: "56px",
-        transform: "translateX(-50%)",
-        zIndex: "100001",
-        display: "flex",
-        alignItems: "center",
-        gap: "10px",
-        padding: "8px 14px",
-        borderRadius: "8px",
-        background: "rgba(20, 22, 26, 0.92)",
-        color: "#f5f7fa",
-        fontSize: "13px",
-        lineHeight: "1.4",
-        boxShadow: "0 4px 16px rgba(0, 0, 0, 0.4)",
-        backdropFilter: "blur(6px)",
-        maxWidth: "90%",
-        pointerEvents: "auto",
-    });
 
     const textEl = document.createElement("span");
     textEl.textContent = tLocalAi("whisperLongVideoPrompt", [
@@ -122,18 +175,8 @@ function showBilibiliConfirmBanner(params: {
 
     const confirmBtn = document.createElement("button");
     confirmBtn.type = "button";
+    confirmBtn.className = "bsb-whisper-confirm-btn";
     confirmBtn.textContent = tLocalAi("whisperConfirmStartBtn");
-    Object.assign(confirmBtn.style, {
-        padding: "4px 10px",
-        borderRadius: "5px",
-        border: "none",
-        background: "#00aeec",
-        color: "#ffffff",
-        fontSize: "12px",
-        fontWeight: "600",
-        cursor: "pointer",
-        whiteSpace: "nowrap",
-    });
     confirmBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         removeWhisperConfirmBanner();
@@ -142,17 +185,8 @@ function showBilibiliConfirmBanner(params: {
 
     const dismissBtn = document.createElement("button");
     dismissBtn.type = "button";
+    dismissBtn.className = "bsb-whisper-dismiss-btn";
     dismissBtn.textContent = tLocalAi("whisperConfirmDismissBtn");
-    Object.assign(dismissBtn.style, {
-        padding: "4px 10px",
-        borderRadius: "5px",
-        border: "1px solid rgba(255, 255, 255, 0.25)",
-        background: "transparent",
-        color: "#d0d5dd",
-        fontSize: "12px",
-        cursor: "pointer",
-        whiteSpace: "nowrap",
-    });
     dismissBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         removeWhisperConfirmBanner();
@@ -172,48 +206,18 @@ export async function runWhisperTranscription(params: {
     cid: string;
     audioUrls: string[];
     ignoreCache?: boolean;
+    isStale?: () => boolean;
 }): Promise<WhisperTranscribeResult> {
-    const modelId = normalizeWhisperModelId(Config.config.whisperModelId);
-    const devicePreference = Config.config.whisperDevicePreference || "auto";
-    const language = Config.config.whisperLanguage || "zh";
-
-    const keepalive = startLocalAiKeepaliveSession();
-    try {
-        const first = await sendWhisperTranscribeMessage({
-            message: "whisperTranscribe",
-            videoId: params.videoId,
-            cid: params.cid,
-            audioUrls: params.audioUrls,
-            modelId,
-            devicePreference,
-            language,
-            ignoreCache: Boolean(params.ignoreCache),
-        });
-
-        // Fallback: if offscreen fetch was blocked by CDN Referer/CORS, fetch compressed audio
-        // in page context (which carries site cookies & Referer) and retry once.
-        if (first.ok === false && first.code === "audio-fetch-failed" && params.audioUrls.length > 0) {
-            const pageFetched = await fetchAudioArrayBuffer(params.audioUrls);
-            if (pageFetched.ok === false) {
-                return first;
-            }
-            const audioBase64 = arrayBufferToBase64(pageFetched.buffer);
-            return await sendWhisperTranscribeMessage({
-                message: "whisperTranscribe",
-                videoId: params.videoId,
-                cid: params.cid,
-                audioBase64,
-                modelId,
-                devicePreference,
-                language,
-                ignoreCache: Boolean(params.ignoreCache),
-            });
-        }
-
-        return first;
-    } finally {
-        keepalive.stop();
-    }
+    return runWhisperWithPageFetchFallback({
+        videoId: params.videoId,
+        cid: params.cid,
+        audioUrls: params.audioUrls,
+        modelId: normalizeWhisperModelId(Config.config.whisperModelId),
+        devicePreference: Config.config.whisperDevicePreference || "auto",
+        language: Config.config.whisperLanguage || DEFAULT_WHISPER_LANGUAGE,
+        ignoreCache: Boolean(params.ignoreCache),
+        isStale: params.isStale,
+    });
 }
 
 export type BilibiliWhisperFallbackOutcome =
@@ -233,6 +237,7 @@ export async function tryBilibiliWhisperFallback(params: {
     cid: string;
     ignoreCache?: boolean;
     bypassConfirm?: boolean;
+    isStale?: () => boolean;
     onTranscribing: (modelId: WhisperModelId) => void;
     onUserConfirmed: () => void;
     onUserDismissed: () => void;
@@ -242,14 +247,18 @@ export async function tryBilibiliWhisperFallback(params: {
     }
 
     const modelId = normalizeWhisperModelId(Config.config.whisperModelId);
-    const captured = await getCapturedBilibiliAudioFromWindow(params.bvid, params.cid);
+    const captured = await waitForCapturedBilibiliAudio(params.bvid, params.cid);
+    if (params.isStale?.()) {
+        return { status: "skipped" };
+    }
     const videoEl = getVideo();
     const durationSec =
         captured?.durationSec && captured.durationSec > 0
             ? captured.durationSec
-            : videoEl && Number.isFinite(videoEl.duration) && videoEl.duration > 0
-                ? videoEl.duration
-                : 0;
+            : await waitForVideoDuration(videoEl);
+    if (params.isStale?.()) {
+        return { status: "skipped" };
+    }
 
     if (!params.bypassConfirm) {
         const decision = evaluateBilibiliWhisperTrigger({
@@ -291,6 +300,7 @@ export async function tryBilibiliWhisperFallback(params: {
             cid: params.cid,
             audioUrls: [],
             ignoreCache: Boolean(params.ignoreCache),
+            isStale: params.isStale,
         });
         if (cachedOnly.ok && cachedOnly.cues.length > 0) {
             return {
@@ -309,6 +319,7 @@ export async function tryBilibiliWhisperFallback(params: {
         cid: params.cid,
         audioUrls,
         ignoreCache: Boolean(params.ignoreCache),
+        isStale: params.isStale,
     });
 
     if (result.ok === false) {

@@ -1,5 +1,10 @@
 import type { LocalAiDevice, SubtitleCue } from "../types";
 
+export const DEFAULT_WHISPER_LANGUAGE = "zh";
+export const DEFAULT_WHISPER_MAX_NEW_TOKENS = 440;
+export const DEFAULT_WHISPER_CHUNK_LENGTH_SEC = 30;
+export const DEFAULT_WHISPER_STRIDE_LENGTH_SEC = 5;
+
 export type WhisperModelId =
     | "onnx-community/whisper-tiny"
     | "onnx-community/whisper-base"

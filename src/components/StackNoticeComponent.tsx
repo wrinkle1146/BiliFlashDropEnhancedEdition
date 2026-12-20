@@ -1,8 +1,7 @@
 import * as React from "react";
 import SbSvg from "../svg-icons/sb_svg";
-import { registerStackCard, setStackCardExpanded } from "../render/SkipNoticeStack";
+import { registerStackCard, setStackCardExpanded, StackLayoutInfo } from "../render/SkipNoticeStack";
 import { NoticeClock, secondsUntilSegment } from "../notices/NoticeClock";
-import { getVideo } from "../utils/video";
 
 interface StackNoticeProps {
     idSuffix: string;
@@ -21,6 +20,9 @@ interface StackNoticeProps {
     closeListener: () => void;
     onDismiss?: () => void;
     onInteractionChange: () => void;
+    getVideo: () => HTMLVideoElement | null;
+    getLayout?: (host: HTMLElement) => StackLayoutInfo;
+    stopHostPropagation?: boolean;
 }
 
 interface StackNoticeState {
@@ -60,6 +62,8 @@ export default class StackNoticeComponent extends React.Component<StackNoticePro
                 this.tick();
             },
             close: () => this.close(),
+            getLayout: this.props.getLayout,
+            stopHostPropagation: this.props.stopHostPropagation,
         });
         this.interval = setInterval(this.tick, 100);
         this.tick();
@@ -83,7 +87,7 @@ export default class StackNoticeComponent extends React.Component<StackNoticePro
 
     private tick = (): void => {
         if (this.closing) return;
-        const video = getVideo();
+        const video = this.props.getVideo();
         if (video !== this.video) {
             this.mediaEvents.forEach(event => this.video?.removeEventListener(event, this.tick));
             this.video = video;

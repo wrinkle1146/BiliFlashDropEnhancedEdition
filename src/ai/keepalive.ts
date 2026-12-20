@@ -55,19 +55,25 @@ export function isEphemeralLocalAiHost(): boolean {
     return typeof __BSB_LOCAL_AI_HOST__ !== "undefined" && __BSB_LOCAL_AI_HOST__ === "inline-worker";
 }
 
+export function isLocalAiKeepaliveNeeded(): boolean {
+    return (
+        typeof __BSB_LOCAL_AI_HOST__ !== "undefined" &&
+        (__BSB_LOCAL_AI_HOST__ === "inline-worker" || __BSB_LOCAL_AI_HOST__ === "offscreen")
+    );
+}
+
 export interface LocalAiKeepaliveSession {
     stop: () => void;
     wasDisconnected: () => boolean;
 }
 
 /**
- * Keep ephemeral MV2/background-page hosts (Firefox & Safari) alive while an active
- * inference or benchmark request is running, then immediately disconnect so the
- * browser can reclaim memory once idle. Also reports whether the background page
- * unexpectedly disconnected mid-request (e.g. browser eviction / hard kill).
+ * Keep background/SW hosts alive while an active inference or Whisper transcription request
+ * is running (prevents MV3 30s idle termination on Chrome/Edge and MV2 background-page
+ * eviction on Firefox/Safari), then immediately disconnect once idle.
  */
 export function startLocalAiKeepaliveSession(): LocalAiKeepaliveSession {
-    if (!isEphemeralLocalAiHost()) {
+    if (!isLocalAiKeepaliveNeeded()) {
         return {
             stop: () => undefined,
             wasDisconnected: () => false,

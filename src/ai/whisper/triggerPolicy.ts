@@ -103,6 +103,15 @@ export class DouyinTriggerPolicy {
         this.lastTickAt = null;
     }
 
+    /**
+     * Suppress the automatic dwell trigger when transcription has already been
+     * started manually (e.g. control button click, popup refresh, or redetect).
+     */
+    markTriggered(): void {
+        this.triggered = true;
+        this.lastTickAt = null;
+    }
+
     cancel(): void {
         if (this.cancelled) return;
         this.cancelled = true;

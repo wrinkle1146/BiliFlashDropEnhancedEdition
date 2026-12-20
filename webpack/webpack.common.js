@@ -66,6 +66,8 @@ module.exports = env => {
                 if (!localAiSupported) {
                     fs.rmSync(path.join(distRoot, 'ort'), { recursive: true, force: true });
                     fs.rmSync(path.join(distRoot, 'js/aiInferenceWorker.js'), { force: true });
+                    fs.rmSync(path.join(distRoot, 'js/content-douyin.js'), { force: true });
+                    fs.rmSync(path.join(distRoot, 'js/document-douyin.js'), { force: true });
                 }
             });
         }

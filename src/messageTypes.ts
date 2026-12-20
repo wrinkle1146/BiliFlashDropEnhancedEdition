@@ -102,6 +102,14 @@ interface LocalAiProgressMessage {
     total: number;
 }
 
+interface WhisperProgressMessage {
+    message: "whisperProgress";
+    videoId: string;
+    cid: string;
+    done: number;
+    total: number;
+}
+
 export type Message = BaseMessage &
     (
         | DefaultMessage
@@ -118,6 +126,7 @@ export type Message = BaseMessage &
         | votePortVideoMessage
         | updatePortVideoMessage
         | LocalAiProgressMessage
+        | WhisperProgressMessage
     );
 
 export interface IsInfoFoundMessageResponse {

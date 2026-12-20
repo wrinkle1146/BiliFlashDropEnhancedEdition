@@ -3,12 +3,21 @@ import { addCleanupListener } from "../utils/cleanup";
 import { getPlayerSurface, observePlayerSurfaces } from "../player/PlayerSurface";
 
 /** B1: bottom-to-top cards, downward details and an inline overflow stack. */
+export interface StackLayoutInfo {
+    readonly compact: boolean;
+    readonly bottom: number;
+}
+
 export interface StackCard {
     element: HTMLElement;
     expanded: boolean;
     animateArrival: boolean;
     setPaused: (paused: boolean) => void;
     close: () => void;
+    /** Optional override for non-Bilibili players (e.g. Douyin XGPlayer). */
+    getLayout?: (host: HTMLElement) => StackLayoutInfo;
+    /** Stop pointerdown/mousedown bubbling out of the stack host into host player listeners. */
+    stopHostPropagation?: boolean;
 }
 
 interface Entry extends StackCard {
@@ -86,6 +95,7 @@ class SkipNoticeStack {
     private bottomReserve = 0;
     private below = 0;
     private visibleLimit = Infinity;
+    private stopPropCount = 0;
     private disposed = false;
     private layoutDocument: Document;
 
@@ -99,6 +109,8 @@ class SkipNoticeStack {
         this.host.addEventListener("pointermove", this.move);
         this.host.addEventListener("pointerleave", this.leave);
         this.host.addEventListener("pointerdown", this.down);
+        this.host.addEventListener("pointerdown", this.maybeStopHostPropagation);
+        this.host.addEventListener("mousedown", this.maybeStopHostPropagation);
         this.host.addEventListener("transitionend", (event) => {
             if ((event.target as Element).matches(".sponsorSkipStackCard, .sponsorSkipStackDetail")) this.layout();
         });
@@ -166,6 +178,7 @@ class SkipNoticeStack {
             this.visibleLimit = Math.min(this.visibleLimit, this.entries.filter((item) => item.visible).length);
         }
         this.entries.push(entry);
+        if (entry.stopHostPropagation) this.stopPropCount += 1;
         memberships.set(card.element, { stack: this, entry });
         this.body.append(wrapper);
         this.observer.observe(entry.header);
@@ -174,6 +187,7 @@ class SkipNoticeStack {
         return () => {
             if (!memberships.has(card.element)) return;
             memberships.delete(card.element);
+            if (entry.stopHostPropagation) this.stopPropCount = Math.max(0, this.stopPropCount - 1);
             this.observer.unobserve(entry.header);
             this.observer.unobserve(entry.detail);
             this.entries = this.entries.filter((item) => item !== entry);
@@ -226,6 +240,12 @@ class SkipNoticeStack {
             });
             this.layout();
         }, 180);
+    };
+
+    private maybeStopHostPropagation = (event: Event): void => {
+        if (this.stopPropCount > 0) {
+            event.stopPropagation();
+        }
     };
 
     private down = (event: PointerEvent): void => {
@@ -434,7 +454,7 @@ class SkipNoticeStack {
                 entry.element.style.transform = "";
             }
         }
-        const { compact, bottom } = surface.noticeLayout(this.player);
+        const { compact, bottom } = this.entries[0]?.getLayout?.(this.player) ?? surface.noticeLayout(this.player);
         this.available = Math.max(40, rect.height - bottom - 12);
         this.below = Math.max(0, bottom - 12);
         this.host.classList.toggle("sponsorSkipStackCompact", compact);

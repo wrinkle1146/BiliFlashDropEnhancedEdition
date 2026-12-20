@@ -1,4 +1,16 @@
 {
+    "0": {
+        "message": "Connection timed out. Please check your internet connection. If your network is working normally, the server may be down."
+    },
+    "400": {
+        "message": "Invalid request"
+    },
+    "409": {
+        "message": "Already submitted"
+    },
+    "502": {
+        "message": "The server appears to be overloaded. Please try again later."
+    },
     "optionsTabLocal": {
         "message": "Local features"
     },
@@ -40,18 +52,6 @@
     },
     "uploaderSkipIntroInvalidSeconds": {
         "message": "Enter a finite number greater than 0; decimals are allowed. This draft is inactive."
-    },
-    "0": {
-        "message": "Connection timed out. Please check your internet connection. If your network is working normally, the server may be down."
-    },
-    "400": {
-        "message": "Invalid request"
-    },
-    "409": {
-        "message": "Already submitted"
-    },
-    "502": {
-        "message": "The server appears to be overloaded. Please try again later."
     },
     "extensionUpdateTitle": {
         "message": "Extension updates"
@@ -4265,6 +4265,9 @@
     "localAi_statusTranscribing": {
         "message": "Local AI: Transcribing audio with Whisper…"
     },
+    "localAi_statusTranscribingProgress": {
+        "message": "Local AI: Transcribing ($1/$2 chunks)"
+    },
     "localAi_statusWaitingConfirm": {
         "message": "Local AI: Waiting for long-video confirmation"
     },
@@ -4385,13 +4388,43 @@
     "localAi_whisperConfirmDismissBtn": {
         "message": "Ignore"
     },
-    "localAi_douyinAutoSkipped": {
-        "message": "Local AI auto-skipped sponsor segment"
-    },
     "localAi_douyinSponsorDetected": {
         "message": "Local AI detected a sponsor segment"
     },
-    "localAi_douyinSkipNowBtn": {
-        "message": "Skip Now"
+    "localAi_whisperNoteTiny": {
+        "message": "Chinese audio may repeat; Base or Small is recommended."
+    },
+    "localAi_whisperNoteBase": {
+        "message": "Default. Fast and compact with reliable sponsor detection."
+    },
+    "localAi_whisperNoteSmall": {
+        "message": "Recommended sweet spot for Chinese accuracy on WASM and WebGPU."
+    },
+    "localAi_whisperNoteLargeV3Turbo": {
+        "message": "Highest quality with 4-layer decoder; requires WebGPU (~1.6 GB)."
+    },
+    "localAi_hostModelScope": {
+        "message": "ModelScope"
+    },
+    "localAi_whisperHostAuto": {
+        "message": "Auto (HF-Mirror / HuggingFace)"
+    },
+    "localAi_whisperModelScopeRepoLabel": {
+        "message": "ModelScope namespace or repository"
+    },
+    "localAi_whisperModelScopeRepoHint": {
+        "message": "Enter a namespace (e.g. your-name) to map to $1, or a full repo (owner/repo). Leave blank to use the upstream repo path."
+    },
+    "localAi_whisperImportDesc": {
+        "message": "Select a local Whisper model folder or files (requires config.json, generation_config.json, preprocessor_config.json, tokenizer.json, tokenizer_config.json, and paired encoder/decoder .onnx files) to stream into Cache Storage."
+    },
+    "localAi_whisperImportSuccess": {
+        "message": "Imported $1 ($2), $3"
+    },
+    "localAi_whisperNoWeightsInstalled": {
+        "message": "No Whisper model weights installed yet"
+    },
+    "localAi_douyinPopupStatus": {
+        "message": "Douyin Web (local AI only, no server lookup)"
     }
 }

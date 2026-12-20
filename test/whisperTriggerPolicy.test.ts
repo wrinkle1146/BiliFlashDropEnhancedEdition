@@ -92,6 +92,27 @@ describe("DouyinTriggerPolicy", () => {
         now += 1000;
         expect(policy.onTimeUpdate(30)).toBe("cancelled");
     });
+
+    test("markTriggered suppresses subsequent automatic dwell triggers", () => {
+        let now = 0;
+        const triggered: string[] = [];
+        const policy = new DouyinTriggerPolicy(
+            "vid-manual",
+            { triggerDelaySec: 4, minVideoDurationSec: 20, minPlayRatioPct: 10 },
+            { onTrigger: (id) => triggered.push(id) },
+            () => now
+        );
+
+        expect(policy.onTimeUpdate(60)).toBe("waiting");
+        policy.markTriggered();
+
+        for (let i = 0; i < 10; i++) {
+            now += 1000;
+            expect(policy.onTimeUpdate(60)).toBe("already-triggered");
+        }
+        expect(triggered).toEqual([]);
+        expect(policy.getSnapshot().triggered).toBe(true);
+    });
 });
 
 describe("evaluateBilibiliWhisperTrigger", () => {

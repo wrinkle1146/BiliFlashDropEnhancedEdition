@@ -35,17 +35,16 @@ import {
 import { isValidMirrorUrl, normalizeModelHost } from "../../ai/urls";
 import Config from "../../config";
 import { CategorySkipOption } from "../../types";
+import {
+    AcquireTab,
+    formatBytes,
+    InstalledWeightChipsBar,
+    LocalImportControls,
+    ModelAcquireTabs,
+    ModelTransferProgressCard,
+    sendRuntimeMessage,
+} from "./ModelAcquireParts";
 import { WhisperSettingsSection } from "./WhisperSettingsSection";
-
-type AcquireTab = "download" | "import";
-
-function formatBytes(bytes: number): string {
-    if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-    if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-    if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-    if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${Math.round(bytes)} B`;
-}
 
 function formatMs(ms: number | undefined): string {
     if (typeof ms !== "number" || !Number.isFinite(ms)) return "—";
@@ -58,19 +57,6 @@ function formatSec(sec: number): string {
     const m = Math.floor(s / 60);
     const r = s % 60;
     return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
-}
-
-function sendRuntimeMessage<T>(payload: Record<string, unknown>): Promise<T> {
-    return new Promise((resolve, reject) => {
-        chrome.runtime.sendMessage(payload, (resp) => {
-            const err = chrome.runtime.lastError;
-            if (err) {
-                reject(new Error(err.message));
-                return;
-            }
-            resolve(resp as T);
-        });
-    });
 }
 
 function isSupportedRuntime(): boolean {
@@ -119,27 +105,8 @@ export const LocalAiSettings: React.FC = () => {
 
     const abortRef = React.useRef<AbortController | null>(null);
     const benchmarkCancelRef = React.useRef<boolean>(false);
-    const dirInputRef = React.useRef<HTMLInputElement | null>(null);
-    const filesInputRef = React.useRef<HTMLInputElement | null>(null);
-    const downloadTabRef = React.useRef<HTMLButtonElement | null>(null);
-    const importTabRef = React.useRef<HTMLButtonElement | null>(null);
 
     const repo = DEFAULT_LOCAL_AI_REPO;
-
-    const bindDirInput = React.useCallback((node: HTMLInputElement | null) => {
-        dirInputRef.current = node;
-        if (node) {
-            node.setAttribute("webkitdirectory", "");
-            node.setAttribute("directory", "");
-        }
-    }, []);
-
-    React.useEffect(() => {
-        if (dirInputRef.current) {
-            dirInputRef.current.setAttribute("webkitdirectory", "");
-            dirInputRef.current.setAttribute("directory", "");
-        }
-    }, []);
 
     React.useEffect(() => {
         const abortOngoing = () => {
@@ -236,8 +203,6 @@ export const LocalAiSettings: React.FC = () => {
             abortRef.current = null;
             setBusy(false);
             setProgress(null);
-            if (dirInputRef.current) dirInputRef.current.value = "";
-            if (filesInputRef.current) filesInputRef.current.value = "";
         }
     };
 
@@ -433,18 +398,6 @@ export const LocalAiSettings: React.FC = () => {
         setStatusMessage(tLocalAi("benchApplied", [device, variant]));
     };
 
-    const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-        e.preventDefault();
-        const next: AcquireTab = acquireTab === "download" ? "import" : "download";
-        setAcquireTab(next);
-        if (next === "download") {
-            downloadTabRef.current?.focus();
-        } else {
-            importTabRef.current?.focus();
-        }
-    };
-
     if (!supported) {
         return (
             <div className="local-ai-panel local-ai-unsupported">
@@ -453,11 +406,6 @@ export const LocalAiSettings: React.FC = () => {
             </div>
         );
     }
-
-    const pct =
-        progress && progress.totalBytes > 0
-            ? Math.min(100, Math.round((progress.bytes / progress.totalBytes) * 100))
-            : 0;
 
     const installedVariants = cacheStatus?.installedVariants ?? [];
     const outdatedVariants = cacheStatus?.outdatedVariants ?? [];
@@ -721,37 +669,17 @@ export const LocalAiSettings: React.FC = () => {
                 </div>
 
                 {/* Installed weights shelf */}
-                <div className="local-ai-installed-bar">
-                    {installedVariants.length > 0 ? (
-                        <div className="local-ai-installed-list">
-                            <span className="local-ai-installed-label">
-                                {tLocalAi("installedVariantsLabel")}
-                            </span>
-                            {installedVariants.map((v) => (
-                                <span key={v} className="local-ai-variant-chip">
-                                    <strong>{v}</strong>
-                                    <span className="local-ai-variant-size">
-                                        {formatBytes(cacheStatus?.variantBytes[v] ?? 0)}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        className="local-ai-chip-remove"
-                                        disabled={busy}
-                                        onClick={() => void handleDeleteVariant(v)}
-                                        title={tLocalAi("deleteVariantTitle", v)}
-                                        aria-label={tLocalAi("deleteVariantTitle", v)}
-                                    >
-                                        ×
-                                    </button>
-                                </span>
-                            ))}
-                        </div>
-                    ) : (
-                        <span className="local-ai-empty-weights">
-                            {tLocalAi("noWeightsInstalled")}
-                        </span>
-                    )}
-                </div>
+                <InstalledWeightChipsBar
+                    chips={installedVariants.map((v) => ({
+                        key: v,
+                        label: v,
+                        sizeBytes: cacheStatus?.variantBytes[v] ?? 0,
+                        removeTitle: tLocalAi("deleteVariantTitle", v),
+                        onRemove: () => void handleDeleteVariant(v),
+                    }))}
+                    emptyText={tLocalAi("noWeightsInstalled")}
+                    disabled={busy}
+                />
 
                 {outdatedVariants.length > 0 && primaryUpdateVariant && (
                     <div id="localAiUpdateBanner" className="local-ai-feedback is-warn local-ai-update-banner" role="status">
@@ -804,36 +732,14 @@ export const LocalAiSettings: React.FC = () => {
                 )}
 
                 {/* Segmented Tab Switcher: Online Download vs Local File Import */}
-                <div className="local-ai-segmented-tabs" role="tablist">
-                    <button
-                        ref={downloadTabRef}
-                        type="button"
-                        role="tab"
-                        id="localAiTabDownload"
-                        aria-selected={acquireTab === "download"}
-                        aria-controls="localAiTabPanelDownload"
-                        tabIndex={acquireTab === "download" ? 0 : -1}
-                        className="local-ai-tab-btn"
-                        onClick={() => setAcquireTab("download")}
-                        onKeyDown={handleTabKeyDown}
-                    >
-                        {tLocalAi("tabDownload")}
-                    </button>
-                    <button
-                        ref={importTabRef}
-                        type="button"
-                        role="tab"
-                        id="localAiTabImport"
-                        aria-selected={acquireTab === "import"}
-                        aria-controls="localAiTabPanelImport"
-                        tabIndex={acquireTab === "import" ? 0 : -1}
-                        className="local-ai-tab-btn"
-                        onClick={() => setAcquireTab("import")}
-                        onKeyDown={handleTabKeyDown}
-                    >
-                        {tLocalAi("tabImport")}
-                    </button>
-                </div>
+                <ModelAcquireTabs
+                    value={acquireTab}
+                    onChange={setAcquireTab}
+                    downloadTabId="localAiTabDownload"
+                    importTabId="localAiTabImport"
+                    downloadPanelId="localAiTabPanelDownload"
+                    importPanelId="localAiTabPanelImport"
+                />
 
                 {/* Tab Panel 1: Online / HTTP Download (kept mounted for DOM stability) */}
                 <div
@@ -939,79 +845,23 @@ export const LocalAiSettings: React.FC = () => {
                     className="local-ai-tabpanel"
                     hidden={acquireTab !== "import"}
                 >
-                    <p className="small-description">{tLocalAi("sectionImportDesc")}</p>
-
-                    <input
-                        ref={bindDirInput}
-                        type="file"
-                        multiple
-                        hidden
-                        onChange={(e) => void handleLocalFiles(e.target.files)}
+                    <LocalImportControls
+                        description={tLocalAi("sectionImportDesc")}
+                        folderButtonId="localAiImportFolder"
+                        filesButtonId="localAiImportFiles"
+                        busy={busy}
+                        showInlineCancel={busy && !progress}
+                        onFilesSelected={(files) => void handleLocalFiles(files)}
+                        onCancel={() => abortRef.current?.abort()}
                     />
-                    <input
-                        ref={filesInputRef}
-                        type="file"
-                        multiple
-                        hidden
-                        onChange={(e) => void handleLocalFiles(e.target.files)}
-                    />
-
-                    <div className="local-ai-actions-row">
-                        <button
-                            type="button"
-                            id="localAiImportFolder"
-                            className="local-ai-btn is-primary"
-                            disabled={busy}
-                            onClick={() => dirInputRef.current?.click()}
-                        >
-                            {tLocalAi("importFolderBtn")}
-                        </button>
-                        <button
-                            type="button"
-                            id="localAiImportFiles"
-                            className="local-ai-btn"
-                            disabled={busy}
-                            onClick={() => filesInputRef.current?.click()}
-                        >
-                            {tLocalAi("importFilesBtn")}
-                        </button>
-                        {busy && !progress && (
-                            <button
-                                type="button"
-                                className="local-ai-btn is-danger"
-                                onClick={() => abortRef.current?.abort()}
-                            >
-                                {tLocalAi("cancelBtn")}
-                            </button>
-                        )}
-                    </div>
                 </div>
 
                 {/* Shared Transfer Progress */}
                 {progress && (
-                    <div className="local-ai-progress-card">
-                        <div className="local-ai-progress-meta">
-                            <span className="local-ai-progress-path">
-                                {progress.phase === "importing"
-                                    ? tLocalAi("phaseImporting")
-                                    : tLocalAi("phaseDownloading")}{" "}
-                                ({progress.fileIndex}/{progress.fileCount}): {progress.path}
-                            </span>
-                            <span className="local-ai-progress-numbers">
-                                {pct}% ({formatBytes(progress.bytes)} / {formatBytes(progress.totalBytes)})
-                            </span>
-                        </div>
-                        <div className="local-ai-progress-track-row">
-                            <progress value={pct} max={100} className="local-ai-progress-bar" />
-                            <button
-                                type="button"
-                                className="local-ai-btn is-danger is-compact"
-                                onClick={() => abortRef.current?.abort()}
-                            >
-                                {tLocalAi("cancelBtn")}
-                            </button>
-                        </div>
-                    </div>
+                    <ModelTransferProgressCard
+                        progress={progress}
+                        onCancel={() => abortRef.current?.abort()}
+                    />
                 )}
 
                 {/* Shared Status / Error Feedback */}
@@ -1028,12 +878,7 @@ export const LocalAiSettings: React.FC = () => {
             </section>
 
             {/* 4. Whisper On-Device ASR Fallback & Douyin Trigger Policy */}
-            <WhisperSettingsSection
-                caps={caps}
-                modelHost={modelHost}
-                customMirrorUrl={customUrl}
-                parentDisabled={!enabled}
-            />
+            <WhisperSettingsSection caps={caps} parentDisabled={!enabled} />
 
             {/* 5. Progressive Disclosure: Hardware Overrides & Performance Benchmark */}
             <details

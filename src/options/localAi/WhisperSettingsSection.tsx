@@ -2,8 +2,15 @@ import * as React from "react";
 import { isWasmAllowed } from "../../ai/capability";
 import { tLocalAi } from "../../ai/i18n";
 import type { TransferProgress } from "../../ai/modelStore";
-import type { DeviceCaps, LocalAiDevice, LocalAiDevicePreference, LocalAiModelHost } from "../../ai/types";
-import { isValidMirrorUrl, normalizeModelHost } from "../../ai/urls";
+import type { DeviceCaps, LocalAiDevice, LocalAiDevicePreference } from "../../ai/types";
+import {
+    isValidMirrorUrl,
+    MODELSCOPE_HOST,
+    MODELSCOPE_REVISION,
+    normalizeWhisperModelHost,
+    resolveModelScopeRepo,
+    WhisperModelHost,
+} from "../../ai/urls";
 import {
     hasDouyinHostPermission,
     requestDouyinHostPermission,
@@ -19,43 +26,42 @@ import {
 import {
     clearCachedWhisperModel,
     downloadWhisperModelToCache,
+    importLocalWhisperFilesToCache,
     inspectAllCachedWhisperModels,
 } from "../../ai/whisper/modelStore";
 import type { CachedWhisperModelStatus, WhisperModelId } from "../../ai/whisper/types";
 import Config from "../../config";
+import {
+    AcquireTab,
+    formatBytes,
+    InstalledWeightChip,
+    InstalledWeightChipsBar,
+    LocalImportControls,
+    ModelAcquireTabs,
+    ModelTransferProgressCard,
+    sendRuntimeMessage,
+} from "./ModelAcquireParts";
 
-function formatBytes(bytes: number): string {
-    if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-    if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-    if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-    if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${Math.round(bytes)} B`;
-}
-
-function sendRuntimeMessage<T>(payload: Record<string, unknown>): Promise<T> {
-    return new Promise((resolve, reject) => {
-        chrome.runtime.sendMessage(payload, (resp) => {
-            const err = chrome.runtime.lastError;
-            if (err) {
-                reject(new Error(err.message));
-                return;
-            }
-            resolve(resp as T);
-        });
-    });
+function getWhisperModelNote(modelId: WhisperModelId): string {
+    switch (modelId) {
+        case "onnx-community/whisper-tiny":
+            return tLocalAi("whisperNoteTiny");
+        case "onnx-community/whisper-base":
+            return tLocalAi("whisperNoteBase");
+        case "onnx-community/whisper-small":
+            return tLocalAi("whisperNoteSmall");
+        case "onnx-community/whisper-large-v3-turbo":
+            return tLocalAi("whisperNoteLargeV3Turbo");
+    }
 }
 
 export interface WhisperSettingsSectionProps {
     readonly caps: DeviceCaps | null;
-    readonly modelHost: LocalAiModelHost;
-    readonly customMirrorUrl: string;
     readonly parentDisabled: boolean;
 }
 
 export const WhisperSettingsSection: React.FC<WhisperSettingsSectionProps> = ({
     caps,
-    modelHost,
-    customMirrorUrl,
     parentDisabled,
 }) => {
     const wasmAllowed = isWasmAllowed();
@@ -68,6 +74,16 @@ export const WhisperSettingsSection: React.FC<WhisperSettingsSectionProps> = ({
     const [devicePref, setDevicePref] = React.useState<LocalAiDevicePreference>(
         () => Config.config.whisperDevicePreference || "auto"
     );
+    const [modelHost, setModelHost] = React.useState<WhisperModelHost>(() =>
+        normalizeWhisperModelHost(Config.config.whisperModelHost)
+    );
+    const [modelScopeRepo, setModelScopeRepo] = React.useState<string>(
+        () => Config.config.whisperModelScopeRepo || ""
+    );
+    const [customUrl, setCustomUrl] = React.useState<string>(
+        () => Config.config.whisperCustomMirrorUrl || "http://127.0.0.1:8780"
+    );
+    const [acquireTab, setAcquireTab] = React.useState<AcquireTab>("download");
     const [language, setLanguage] = React.useState<string>(() => Config.config.whisperLanguage || "zh");
     const [cacheTtlHours, setCacheTtlHours] = React.useState<number>(
         () => Config.config.whisperCacheTTLHours ?? 168
@@ -97,7 +113,7 @@ export const WhisperSettingsSection: React.FC<WhisperSettingsSectionProps> = ({
     const [cacheMap, setCacheMap] = React.useState<Record<WhisperModelId, CachedWhisperModelStatus> | null>(
         null
     );
-    const [downloading, setDownloading] = React.useState<boolean>(false);
+    const [busy, setBusy] = React.useState<boolean>(false);
     const [progress, setProgress] = React.useState<TransferProgress | null>(null);
     const [statusMsg, setStatusMsg] = React.useState<string>("");
     const [errorMsg, setErrorMsg] = React.useState<string>("");
@@ -113,6 +129,15 @@ export const WhisperSettingsSection: React.FC<WhisperSettingsSectionProps> = ({
     }, []);
 
     React.useEffect(() => {
+        const handleBeforeUnload = () => abortRef.current?.abort();
+        window.addEventListener("beforeunload", handleBeforeUnload);
+        return () => {
+            window.removeEventListener("beforeunload", handleBeforeUnload);
+            abortRef.current?.abort();
+        };
+    }, []);
+
+    React.useEffect(() => {
         void refreshCache();
         void hasDouyinHostPermission().then((granted) => {
             if (Config.config.douyinEnabled && !granted) {
@@ -122,8 +147,6 @@ export const WhisperSettingsSection: React.FC<WhisperSettingsSectionProps> = ({
         });
     }, [refreshCache]);
 
-    const currentSpec = getWhisperModelSpec(modelId);
-    const currentStatus = cacheMap?.[modelId] ?? null;
     const effectiveCaps = caps ?? { webgpu: false };
     const resolvedPlan = resolveWhisperExecution({
         modelId,
@@ -131,14 +154,17 @@ export const WhisperSettingsSection: React.FC<WhisperSettingsSectionProps> = ({
         caps: effectiveCaps,
         wasmAllowed,
     });
-    const downloadTargetDevice: LocalAiDevice = resolvedPlan?.device ?? (effectiveCaps.webgpu ? "webgpu" : "wasm");
+    const downloadTargetDevice: LocalAiDevice =
+        resolvedPlan?.device ?? (effectiveCaps.webgpu ? "webgpu" : "wasm");
     const downloadTargetModelId: WhisperModelId = resolvedPlan?.modelId ?? modelId;
+
+    const previewMsRepo = resolveModelScopeRepo(downloadTargetModelId, modelScopeRepo);
 
     const handleDownloadWhisper = async () => {
         setErrorMsg("");
         setStatusMsg("");
-        const normalizedHost = normalizeModelHost(modelHost);
-        if (normalizedHost === "custom" && !isValidMirrorUrl(customMirrorUrl)) {
+        const normalizedHost = normalizeWhisperModelHost(modelHost);
+        if (normalizedHost === "custom" && !isValidMirrorUrl(customUrl)) {
             setErrorMsg(tLocalAi("invalidCustomUrl"));
             return;
         }
@@ -149,9 +175,13 @@ export const WhisperSettingsSection: React.FC<WhisperSettingsSectionProps> = ({
             return;
         }
 
+        Config.config.whisperModelHost = normalizedHost;
+        Config.config.whisperModelScopeRepo = modelScopeRepo.trim();
+        Config.config.whisperCustomMirrorUrl = customUrl.trim();
+
         const ac = new AbortController();
         abortRef.current = ac;
-        setDownloading(true);
+        setBusy(true);
         setProgress(null);
 
         try {
@@ -159,7 +189,8 @@ export const WhisperSettingsSection: React.FC<WhisperSettingsSectionProps> = ({
                 modelId: downloadTargetModelId,
                 device: downloadTargetDevice,
                 host: normalizedHost,
-                customHostUrl: customMirrorUrl.trim() || undefined,
+                modelScopeRepo: modelScopeRepo.trim() || undefined,
+                customHostUrl: customUrl.trim() || undefined,
                 onProgress: (p) => setProgress(p),
                 signal: ac.signal,
             });
@@ -175,25 +206,63 @@ export const WhisperSettingsSection: React.FC<WhisperSettingsSectionProps> = ({
             if ((err as { name?: string })?.name === "AbortError") {
                 setStatusMsg(tLocalAi("downloadCancelled"));
             } else {
-                setErrorMsg(
-                    tLocalAi("downloadFailed", err instanceof Error ? err.message : String(err))
-                );
+                setErrorMsg(err instanceof Error ? err.message : String(err));
             }
         } finally {
             abortRef.current = null;
-            setDownloading(false);
+            setBusy(false);
             setProgress(null);
         }
     };
 
-    const handleDeleteWhisperWeights = async () => {
+    const handleLocalFiles = async (fileList: FileList | null) => {
+        if (!fileList || fileList.length === 0) return;
+        setErrorMsg("");
+        setStatusMsg("");
+        const ac = new AbortController();
+        abortRef.current = ac;
+        setBusy(true);
+        setProgress(null);
+
+        try {
+            const res = await importLocalWhisperFilesToCache({
+                modelId,
+                files: Array.from(fileList),
+                onProgress: (p) => setProgress(p),
+                signal: ac.signal,
+            });
+            await refreshCache();
+            setStatusMsg(
+                tLocalAi("whisperImportSuccess", [
+                    getWhisperModelSpec(modelId).label,
+                    res.installedDevices.map((d) => d.toUpperCase()).join(" / "),
+                    formatBytes(res.totalBytes),
+                ])
+            );
+        } catch (err) {
+            if ((err as { name?: string })?.name === "AbortError") {
+                setStatusMsg(tLocalAi("importCancelled"));
+            } else {
+                setErrorMsg(err instanceof Error ? err.message : String(err));
+            }
+        } finally {
+            abortRef.current = null;
+            setBusy(false);
+            setProgress(null);
+        }
+    };
+
+    const handleDeleteWhisperWeights = async (targetModelId: WhisperModelId, device?: LocalAiDevice) => {
         setErrorMsg("");
         setStatusMsg("");
         try {
-            await clearCachedWhisperModel({ modelId });
+            await clearCachedWhisperModel({ modelId: targetModelId, device });
             await refreshCache();
             await sendRuntimeMessage({ message: "localAiInvalidate" }).catch(() => undefined);
-            setStatusMsg(tLocalAi("whisperWeightsCleared", currentSpec.label));
+            const label = device
+                ? `${getWhisperModelSpec(targetModelId).shortName} (${device.toUpperCase()})`
+                : getWhisperModelSpec(targetModelId).label;
+            setStatusMsg(tLocalAi("whisperWeightsCleared", label));
         } catch (err) {
             setErrorMsg(err instanceof Error ? err.message : String(err));
         }
@@ -257,49 +326,81 @@ export const WhisperSettingsSection: React.FC<WhisperSettingsSectionProps> = ({
         }
     };
 
-    const progressPct =
-        progress && progress.totalBytes > 0
-            ? Math.min(100, Math.round((progress.bytes / progress.totalBytes) * 100))
-            : 0;
+    const installedChips: InstalledWeightChip[] = [];
+    if (cacheMap) {
+        for (const id of WHISPER_MODEL_ORDER) {
+            const status = cacheMap[id];
+            if (!status?.ready) continue;
+            const spec = WHISPER_MODELS[id];
+            for (const dev of status.installedDevices) {
+                const label = `${spec.shortName} · ${dev.toUpperCase()}`;
+                installedChips.push({
+                    key: `${id}:${dev}`,
+                    label,
+                    sizeBytes: status.deviceBytes[dev] ?? 0,
+                    removeTitle: tLocalAi("deleteVariantTitle", label),
+                    onRemove: () => void handleDeleteWhisperWeights(id, dev),
+                });
+            }
+        }
+    }
 
     return (
         <section
             id="whisperSettingsSection"
-            className={`local-ai-section${parentDisabled ? " is-muted" : ""}`}
+            className="local-ai-section"
+            data-inactive={parentDisabled ? "true" : "false"}
         >
-            <div className="local-ai-section-header">
-                <div className="local-ai-section-title-group">
+            <div className={`local-ai-section-header is-split${whisperEnabled ? "" : " is-flush"}`}>
+                <div className="local-ai-section-copy">
                     <h3 className="local-ai-section-title">{tLocalAi("whisperSectionTitle")}</h3>
-                    <p className="local-ai-section-desc">{tLocalAi("whisperSectionDesc")}</p>
+                    <p className="small-description">{tLocalAi("whisperSectionDesc")}</p>
                 </div>
-                <label className="local-ai-toggle" htmlFor="whisperEnabled">
-                    <input
-                        id="whisperEnabled"
-                        type="checkbox"
-                        checked={whisperEnabled}
-                        onChange={(e) => {
-                            const next = e.target.checked;
-                            setWhisperEnabled(next);
-                            Config.config.whisperEnabled = next;
-                        }}
-                    />
-                    <span className="local-ai-toggle-track" aria-hidden="true" />
-                    <span className="local-ai-toggle-label">
-                        {whisperEnabled ? tLocalAi("toggleOn") : tLocalAi("toggleOff")}
+                <label
+                    className={`local-ai-master-switch is-compact${whisperEnabled ? " is-enabled" : ""}`}
+                    htmlFor="whisperEnabled"
+                    title={tLocalAi("whisperSectionTitle")}
+                >
+                    <span className="switch">
+                        <input
+                            id="whisperEnabled"
+                            type="checkbox"
+                            aria-label={tLocalAi("whisperSectionTitle")}
+                            checked={whisperEnabled}
+                            onChange={(e) => {
+                                const next = e.target.checked;
+                                setWhisperEnabled(next);
+                                Config.config.whisperEnabled = next;
+                            }}
+                        />
+                        <span className="slider round"></span>
+                    </span>
+                    <span className="local-ai-master-switch-text">
+                        {whisperEnabled ? tLocalAi("masterSwitchOn") : tLocalAi("masterSwitchOff")}
                     </span>
                 </label>
             </div>
 
             {whisperEnabled && (
                 <>
+                    {/* Shared Installed Weights Shelf */}
+                    <InstalledWeightChipsBar
+                        chips={installedChips}
+                        emptyText={tLocalAi("whisperNoWeightsInstalled")}
+                        disabled={busy}
+                    />
+
+                    {/* Primary Whisper Preferences */}
                     <div className="local-ai-form-grid">
-                        <label className="local-ai-field is-wide" htmlFor="whisperModelId">
-                            <span className="local-ai-field-label">{tLocalAi("whisperModelLabel")}</span>
+                        <div className="local-ai-field is-wide">
+                            <label className="local-ai-field-label" htmlFor="whisperModelId">
+                                {tLocalAi("whisperModelLabel")}
+                            </label>
                             <select
                                 id="whisperModelId"
                                 className="optionsSelector"
                                 value={modelId}
-                                disabled={downloading}
+                                disabled={busy}
                                 onChange={(e) => {
                                     const next = normalizeWhisperModelId(e.target.value);
                                     setModelId(next);
@@ -324,13 +425,15 @@ export const WhisperSettingsSection: React.FC<WhisperSettingsSectionProps> = ({
                                     );
                                 })}
                             </select>
-                            <span className="local-ai-field-hint">
-                                {currentSpec.note}
-                                {resolvedPlan?.downgradedFrom
-                                    ? ` · ${tLocalAi("whisperTurboDowngradeHint")}`
-                                    : ""}
-                            </span>
-                        </label>
+                            <div className="local-ai-hint-box local-ai-field-help">
+                                <div className="local-ai-hint-primary">
+                                    {getWhisperModelNote(modelId)}
+                                </div>
+                                {resolvedPlan?.downgradedFrom && (
+                                    <div>{tLocalAi("whisperTurboDowngradeHint")}</div>
+                                )}
+                            </div>
+                        </div>
 
                         <label className="local-ai-field" htmlFor="whisperDevicePreference">
                             <span className="local-ai-field-label">{tLocalAi("whisperDeviceLabel")}</span>
@@ -338,18 +441,18 @@ export const WhisperSettingsSection: React.FC<WhisperSettingsSectionProps> = ({
                                 id="whisperDevicePreference"
                                 className="optionsSelector"
                                 value={devicePref}
-                                disabled={downloading}
+                                disabled={busy}
                                 onChange={(e) => {
                                     const next = e.target.value as LocalAiDevicePreference;
                                     setDevicePref(next);
                                     Config.config.whisperDevicePreference = next;
                                 }}
                             >
-                                <option value="auto">{tLocalAi("deviceAutoOption")}</option>
-                                <option value="webgpu">{tLocalAi("deviceWebGpuOption")}</option>
+                                <option value="auto">{tLocalAi("deviceAuto")}</option>
+                                <option value="webgpu">{tLocalAi("deviceWebGpu")}</option>
                                 <option value="wasm" disabled={!wasmAllowed}>
                                     {wasmAllowed
-                                        ? tLocalAi("deviceWasmOption")
+                                        ? tLocalAi("deviceWasm")
                                         : tLocalAi("deviceWasmDisabledOption")}
                                 </option>
                             </select>
@@ -391,7 +494,7 @@ export const WhisperSettingsSection: React.FC<WhisperSettingsSectionProps> = ({
                             </select>
                         </label>
 
-                        <label className="local-ai-field is-wide" htmlFor="bilibiliLongVideoThresholdMin">
+                        <label className="local-ai-field" htmlFor="bilibiliLongVideoThresholdMin">
                             <span className="local-ai-field-label">
                                 {tLocalAi("whisperBiliThresholdLabel")}
                             </span>
@@ -405,96 +508,197 @@ export const WhisperSettingsSection: React.FC<WhisperSettingsSectionProps> = ({
                                 value={biliThresholdMin}
                                 onChange={(e) => handleBiliThresholdChange(e.target.value)}
                             />
-                            <span className="local-ai-field-hint">
-                                {tLocalAi("whisperBiliThresholdHint")}
-                            </span>
                         </label>
+
+                        <p className="small-description local-ai-field is-wide">
+                            {tLocalAi("whisperBiliThresholdHint")}
+                        </p>
                     </div>
 
-                    <div className="local-ai-actions-row" style={{ marginTop: "12px", display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                        {!downloading ? (
-                            <button
-                                type="button"
-                                id="whisperDownloadBtn"
-                                className="local-ai-btn is-primary"
-                                onClick={() => void handleDownloadWhisper()}
-                            >
-                                {tLocalAi("whisperDownloadBtn", [
-                                    WHISPER_MODELS[downloadTargetModelId].shortName,
-                                    downloadTargetDevice.toUpperCase(),
-                                ])}
-                            </button>
-                        ) : (
-                            <button
-                                type="button"
-                                className="local-ai-btn is-danger"
-                                onClick={() => abortRef.current?.abort()}
-                            >
-                                {tLocalAi("cancelBtn")}
-                            </button>
-                        )}
-                        {currentStatus && currentStatus.totalBytes > 0 && (
-                            <button
-                                type="button"
-                                className="local-ai-btn is-danger"
-                                disabled={downloading}
-                                onClick={() => void handleDeleteWhisperWeights()}
-                            >
-                                {tLocalAi("whisperDeleteWeightsBtn")}
-                            </button>
-                        )}
-                        <button
-                            type="button"
-                            id="whisperClearCacheBtn"
-                            className="local-ai-btn"
-                            disabled={downloading}
-                            onClick={() => void handleClearTranscriptCache()}
+                    {/* Weight Acquisition: Online Download (incl. ModelScope) vs Local File Import */}
+                    <div className="local-ai-subsection">
+                        <ModelAcquireTabs
+                            value={acquireTab}
+                            onChange={setAcquireTab}
+                            downloadTabId="whisperTabDownload"
+                            importTabId="whisperTabImport"
+                            downloadPanelId="whisperTabPanelDownload"
+                            importPanelId="whisperTabPanelImport"
+                        />
+
+                        <div
+                            id="whisperTabPanelDownload"
+                            role="tabpanel"
+                            aria-labelledby="whisperTabDownload"
+                            className="local-ai-tabpanel"
+                            hidden={acquireTab !== "download"}
                         >
-                            {tLocalAi("whisperClearTranscriptCacheBtn")}
-                        </button>
-                    </div>
+                            <div className="local-ai-form-grid">
+                                <label className="local-ai-field is-wide" htmlFor="whisperModelHost">
+                                    <span className="local-ai-field-label">
+                                        {tLocalAi("downloadHostLabel")}
+                                    </span>
+                                    <select
+                                        id="whisperModelHost"
+                                        className="optionsSelector"
+                                        value={modelHost}
+                                        disabled={busy}
+                                        onChange={(e) => {
+                                            const next = normalizeWhisperModelHost(e.target.value);
+                                            setModelHost(next);
+                                            Config.config.whisperModelHost = next;
+                                        }}
+                                    >
+                                        <option value="auto">{tLocalAi("whisperHostAuto")}</option>
+                                        <option value="modelscope">{tLocalAi("hostModelScope")}</option>
+                                        <option value="hf-mirror">{tLocalAi("hostHfMirror")}</option>
+                                        <option value="huggingface">{tLocalAi("hostHuggingFace")}</option>
+                                        <option value="custom">{tLocalAi("hostCustom")}</option>
+                                    </select>
+                                </label>
 
-                    {downloading && progress && (
-                        <div className="local-ai-progress-wrap" style={{ marginTop: "10px" }}>
-                            <div className="local-ai-progress-meta">
-                                <span>
-                                    {progress.path} ({progress.fileIndex}/{progress.fileCount})
-                                </span>
-                                <span>
-                                    {formatBytes(progress.bytes)} / {formatBytes(progress.totalBytes)} ({progressPct}%)
-                                </span>
+                                {modelHost === "modelscope" && (
+                                    <div className="local-ai-field is-wide">
+                                        <label
+                                            className="local-ai-field-label"
+                                            htmlFor="whisperModelScopeRepo"
+                                        >
+                                            {tLocalAi("whisperModelScopeRepoLabel")}
+                                        </label>
+                                        <input
+                                            id="whisperModelScopeRepo"
+                                            className="option-text-box"
+                                            type="text"
+                                            value={modelScopeRepo}
+                                            disabled={busy}
+                                            placeholder="your-name"
+                                            onChange={(e) => setModelScopeRepo(e.target.value)}
+                                            onBlur={() => {
+                                                Config.config.whisperModelScopeRepo = modelScopeRepo.trim();
+                                            }}
+                                        />
+                                        <span className="small-description">
+                                            {tLocalAi(
+                                                "whisperModelScopeRepoHint",
+                                                `${MODELSCOPE_HOST}${previewMsRepo}/resolve/${MODELSCOPE_REVISION}/`
+                                            )}
+                                        </span>
+                                    </div>
+                                )}
+
+                                {modelHost === "custom" && (
+                                    <label className="local-ai-field is-wide" htmlFor="whisperCustomMirrorUrl">
+                                        <span className="local-ai-field-label">
+                                            {tLocalAi("customUrlLabel")}
+                                        </span>
+                                        <input
+                                            id="whisperCustomMirrorUrl"
+                                            className="option-text-box"
+                                            type="text"
+                                            value={customUrl}
+                                            disabled={busy}
+                                            placeholder="http://127.0.0.1:8780"
+                                            onChange={(e) => setCustomUrl(e.target.value)}
+                                            onBlur={() => {
+                                                Config.config.whisperCustomMirrorUrl = customUrl.trim();
+                                            }}
+                                        />
+                                    </label>
+                                )}
                             </div>
-                            <div className="local-ai-progress-bar">
-                                <div className="local-ai-progress-fill" style={{ width: `${progressPct}%` }} />
+
+                            <div className="local-ai-actions-row">
+                                <button
+                                    type="button"
+                                    id="whisperDownloadBtn"
+                                    className="local-ai-btn is-primary"
+                                    disabled={busy}
+                                    onClick={() => void handleDownloadWhisper()}
+                                >
+                                    {tLocalAi("whisperDownloadBtn", [
+                                        WHISPER_MODELS[downloadTargetModelId].shortName,
+                                        downloadTargetDevice.toUpperCase(),
+                                    ])}
+                                </button>
+                                {busy && !progress && (
+                                    <button
+                                        type="button"
+                                        className="local-ai-btn is-danger"
+                                        onClick={() => abortRef.current?.abort()}
+                                    >
+                                        {tLocalAi("cancelBtn")}
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    id="whisperClearCacheBtn"
+                                    className="local-ai-btn"
+                                    disabled={busy}
+                                    onClick={() => void handleClearTranscriptCache()}
+                                >
+                                    {tLocalAi("whisperClearTranscriptCacheBtn")}
+                                </button>
                             </div>
                         </div>
-                    )}
+
+                        <div
+                            id="whisperTabPanelImport"
+                            role="tabpanel"
+                            aria-labelledby="whisperTabImport"
+                            className="local-ai-tabpanel"
+                            hidden={acquireTab !== "import"}
+                        >
+                            <LocalImportControls
+                                description={tLocalAi("whisperImportDesc")}
+                                folderButtonId="whisperImportFolder"
+                                filesButtonId="whisperImportFiles"
+                                busy={busy}
+                                showInlineCancel={busy && !progress}
+                                onFilesSelected={(files) => void handleLocalFiles(files)}
+                                onCancel={() => abortRef.current?.abort()}
+                            />
+                        </div>
+
+                        {progress && (
+                            <ModelTransferProgressCard
+                                progress={progress}
+                                onCancel={() => abortRef.current?.abort()}
+                            />
+                        )}
+                    </div>
 
                     {/* Douyin Web Integration & Trigger Policy */}
-                    <div style={{ marginTop: "16px", paddingTop: "12px", borderTop: "1px solid rgba(128,128,128,0.2)" }}>
-                        <div className="local-ai-section-header" style={{ marginBottom: "8px" }}>
-                            <div className="local-ai-section-title-group">
-                                <h4 className="local-ai-section-title" style={{ fontSize: "14px" }}>
+                    <div className="local-ai-subsection">
+                        <div className={`local-ai-section-header is-split${douyinEnabled ? "" : " is-flush"}`}>
+                            <div className="local-ai-section-copy">
+                                <h4 className="local-ai-section-title">
                                     {tLocalAi("whisperDouyinTitle")}
                                 </h4>
-                                <p className="local-ai-section-desc">{tLocalAi("whisperDouyinDesc")}</p>
+                                <p className="small-description">{tLocalAi("whisperDouyinDesc")}</p>
                             </div>
-                            <label className="local-ai-toggle" htmlFor="douyinEnabled">
-                                <input
-                                    id="douyinEnabled"
-                                    type="checkbox"
-                                    checked={douyinEnabled}
-                                    onChange={(e) => void handleToggleDouyin(e.target.checked)}
-                                />
-                                <span className="local-ai-toggle-track" aria-hidden="true" />
-                                <span className="local-ai-toggle-label">
-                                    {douyinEnabled ? tLocalAi("toggleOn") : tLocalAi("toggleOff")}
+                            <label
+                                className={`local-ai-master-switch is-compact${douyinEnabled ? " is-enabled" : ""}`}
+                                htmlFor="douyinEnabled"
+                                title={tLocalAi("whisperDouyinTitle")}
+                            >
+                                <span className="switch">
+                                    <input
+                                        id="douyinEnabled"
+                                        type="checkbox"
+                                        aria-label={tLocalAi("whisperDouyinTitle")}
+                                        checked={douyinEnabled}
+                                        onChange={(e) => void handleToggleDouyin(e.target.checked)}
+                                    />
+                                    <span className="slider round"></span>
+                                </span>
+                                <span className="local-ai-master-switch-text">
+                                    {douyinEnabled ? tLocalAi("masterSwitchOn") : tLocalAi("masterSwitchOff")}
                                 </span>
                             </label>
                         </div>
 
                         {douyinEnabled && (
-                            <div className="local-ai-form-grid">
+                            <div className="local-ai-form-grid is-three-col">
                                 <label className="local-ai-field" htmlFor="douyinTriggerDelaySec">
                                     <span className="local-ai-field-label">
                                         {tLocalAi("whisperDouyinDelayLabel")}
@@ -561,13 +765,13 @@ export const WhisperSettingsSection: React.FC<WhisperSettingsSectionProps> = ({
                     </div>
 
                     {statusMsg && (
-                        <div className="local-ai-feedback is-success" role="status" style={{ marginTop: "10px" }}>
+                        <div className="local-ai-feedback is-success" role="status">
                             {statusMsg}
                         </div>
                     )}
                     {errorMsg && (
-                        <div className="local-ai-feedback is-error" role="alert" style={{ marginTop: "10px" }}>
-                            {errorMsg}
+                        <div className="local-ai-feedback is-error" role="alert">
+                            {tLocalAi("errorPrefix", errorMsg)}
                         </div>
                     )}
                 </>

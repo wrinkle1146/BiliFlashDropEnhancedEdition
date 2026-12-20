@@ -193,6 +193,18 @@ export type WorkerRequest =
         readonly id: string;
     };
 
+export type WorkerProgressEvent = {
+    readonly type: "whisperProgress";
+    readonly id: string;
+    readonly done: number;
+    readonly total: number;
+};
+
+export type WhisperProgressPayload = {
+    readonly done: number;
+    readonly total: number;
+};
+
 export type WorkerReply =
     | { readonly type: "detect"; readonly id: string; readonly result: LocalAiDetectResult }
     | { readonly type: "detectWindows"; readonly id: string; readonly result: DetectWindowsResult }

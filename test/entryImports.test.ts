@@ -51,3 +51,11 @@ test("常规入口绝不引入端侧 AI ONNX 推理 worker", () => {
         expect(dependencies.has("ai/offscreen/offscreen.ts")).toBe(false);
     }
 });
+
+test("抖音入口不引入 B 站专属视频/缩略图模块或 ONNX worker", () => {
+    const dependencies = runtimeDependencies("content/douyinAdapter.ts");
+    expect(dependencies.has("utils/video.ts")).toBe(false);
+    expect([...dependencies].filter((file) => file.startsWith("thumbnail-utils/"))).toEqual([]);
+    expect(dependencies.has("ai/offscreen/inference.worker.ts")).toBe(false);
+    expect(dependencies.has("ai/offscreen/offscreen.ts")).toBe(false);
+});

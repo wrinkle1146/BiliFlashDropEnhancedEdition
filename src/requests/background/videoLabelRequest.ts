@@ -3,7 +3,7 @@ import { isCategoryEnabled } from "../../config/categoryConfig";
 import { getCategoryRecordKey, pickPreferredFullVideoCategory } from "../../config/categoryGroups";
 import { BVID, Category, NewVideoID } from "../../types";
 import { getVideoIDHash } from "../../utils/hash";
-import { parseBvidAndCidFromVideoId } from "../../utils/videoIdUtils";
+import { isDouyinVideoId, parseBvidAndCidFromVideoId } from "../../utils/videoIdUtils";
 import { callAPI } from "../background-request-proxy";
 import { LabelBlock } from "../type/requestType";
 import { videoLabelCache } from "./backgroundCache";
@@ -48,6 +48,7 @@ async function getOrFetchLabelBlock(prefix: string, refreshCache: boolean): Prom
 }
 
 export async function getVideoLabelBackground(videoID: NewVideoID, refreshCache: boolean): Promise<Category | null> {
+    if (isDouyinVideoId(videoID)) return null;
     const { bvId } = parseBvidAndCidFromVideoId(videoID);
     if (!bvId) return null;
 

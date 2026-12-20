@@ -3,7 +3,7 @@ import { isCategoryEnabled } from "../../config/categoryConfig";
 import { getCategoryRecordKey } from "../../config/categoryGroups";
 import { ActionType, NewVideoID, SponsorSourceType, SponsorTime, SponsorTimeHashedID } from "../../types";
 import { getVideoIDHash } from "../../utils/hash";
-import { parseBvidAndCidFromVideoId } from "../../utils/videoIdUtils";
+import { isDouyinVideoId, parseBvidAndCidFromVideoId } from "../../utils/videoIdUtils";
 import { callAPI } from "../background-request-proxy";
 import { FetchResponse, SegmentResponse } from "../type/requestType";
 import { segmentsCache } from "./backgroundCache";
@@ -43,6 +43,9 @@ export async function getSegmentsBackground(
     videoID: NewVideoID,
     ignoreCache: boolean = false
 ): Promise<SegmentResponse> {
+    if (isDouyinVideoId(videoID)) {
+        return { segments: null, status: 404 };
+    }
     const { bvId } = parseBvidAndCidFromVideoId(videoID);
     if (!bvId) {
         return { segments: null, status: 404 };

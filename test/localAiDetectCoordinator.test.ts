@@ -374,4 +374,55 @@ describe("LocalAiDetectCoordinator", () => {
         expect(h.resultCache.set).toHaveBeenCalledTimes(1);
         expect(h.resultCache.set).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ latencyMs: 222 }));
     });
+
+    test("lookupCachedByCues returns exact cue-fingerprinted cached hit and clears on invalidation", async () => {
+        const stored = new Map<string, LocalAiDetectSuccess>();
+        const resultCache = {
+            get: jest.fn(async (key: string) => stored.get(key)),
+            set: jest.fn(async (key: string, val: LocalAiDetectSuccess) => {
+                stored.set(key, val);
+            }),
+            clear: jest.fn(async () => {
+                stored.clear();
+            }),
+        };
+
+        const c1 = new LocalAiDetectCoordinator({
+            runDetect: async () => makeSuccess({ latencyMs: 321 }),
+            resultCache,
+            clearJobs: async () => undefined,
+            disposeEngine: async () => undefined,
+            publishProgress: () => undefined,
+        });
+
+        const lookupParams = {
+            repo: "wrinkle1146/BSB-Subtitle-Sponsor-Detector",
+            videoID: "BV1test+100",
+            cid: "100",
+            sensitivity: "balanced" as const,
+            windowOverlap: 128 as const,
+            preferredVariant: "fp16" as const,
+            cues: SAMPLE_CUES,
+        };
+
+        expect(await c1.lookupCachedByCues(lookupParams)).toBeUndefined();
+
+        await c1.detect(makeRequest());
+        expect(await c1.lookupCachedByCues(lookupParams)).toMatchObject({
+            ok: true,
+            cached: true,
+            latencyMs: 321,
+        });
+
+        // Different cue content must miss so switching Whisper models cannot reuse stale detections.
+        expect(
+            await c1.lookupCachedByCues({
+                ...lookupParams,
+                cues: [{ from: 0, to: 10, text: "completely different transcript" }],
+            })
+        ).toBeUndefined();
+
+        await c1.onCacheCleared();
+        expect(await c1.lookupCachedByCues(lookupParams)).toBeUndefined();
+    });
 });

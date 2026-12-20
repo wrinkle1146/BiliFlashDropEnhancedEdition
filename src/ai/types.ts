@@ -163,6 +163,15 @@ export interface LocalAiDetectFailure {
 
 export type LocalAiDetectResult = LocalAiDetectSuccess | LocalAiDetectFailure;
 
+export interface LocalAiCacheCheckResponse {
+    readonly detect: LocalAiDetectSuccess | null;
+    readonly whisper: {
+        readonly cues: SubtitleCue[];
+        readonly modelId: WhisperModelId;
+        readonly audioSec?: number;
+    } | null;
+}
+
 export type LocalAiVideoStatus =
     | "idle"
     | "disabled"

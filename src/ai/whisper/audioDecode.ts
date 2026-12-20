@@ -1,4 +1,6 @@
 export const WHISPER_TARGET_SAMPLE_RATE = 16_000;
+export const DEFAULT_AUDIO_FETCH_TIMEOUT_MS = 30_000;
+export const MAX_AUDIO_BYTES = 32 * 1024 * 1024;
 
 export type AudioDecodeOutcome =
     | { readonly ok: true; readonly pcm: Float32Array; readonly audioSec: number }
@@ -63,10 +65,14 @@ export async function fetchAudioArrayBuffer(
     urls: readonly string[],
     options?: {
         signal?: AbortSignal;
+        timeoutMs?: number;
+        maxBytes?: number;
         fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>;
     }
 ): Promise<{ ok: true; buffer: ArrayBuffer; url: string } | { ok: false; message: string }> {
     const fetchImpl = options?.fetchImpl ?? ((url: string, init?: RequestInit) => globalThis.fetch(url, init));
+    const timeoutMs = options?.timeoutMs ?? DEFAULT_AUDIO_FETCH_TIMEOUT_MS;
+    const maxBytes = options?.maxBytes ?? MAX_AUDIO_BYTES;
     const validUrls = urls.filter((u) => typeof u === "string" && /^https?:\/\//i.test(u));
     if (validUrls.length === 0) {
         return { ok: false, message: "No valid audio URLs provided." };
@@ -74,8 +80,12 @@ export async function fetchAudioArrayBuffer(
 
     let lastError = "Audio fetch failed.";
     for (const url of validUrls) {
+        const controller = new AbortController();
+        const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : null;
+        const onOuterAbort = () => controller.abort();
+        options?.signal?.addEventListener("abort", onOuterAbort, { once: true });
         try {
-            const resp = await fetchImpl(url, { signal: options?.signal });
+            const resp = await fetchImpl(url, { signal: controller.signal });
             if (!resp.ok) {
                 lastError = `HTTP ${resp.status} for audio stream`;
                 continue;
@@ -85,9 +95,18 @@ export async function fetchAudioArrayBuffer(
                 lastError = "Unexpected HTML response for audio stream";
                 continue;
             }
+            const contentLength = Number(resp.headers?.get?.("content-length") || 0);
+            if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+                lastError = `Audio stream exceeds size limit (${Math.round(contentLength / (1024 * 1024))} MB)`;
+                continue;
+            }
             const buffer = await resp.arrayBuffer();
             if (!buffer || buffer.byteLength === 0) {
                 lastError = "Empty audio stream response";
+                continue;
+            }
+            if (buffer.byteLength > maxBytes) {
+                lastError = `Audio stream exceeds size limit (${Math.round(buffer.byteLength / (1024 * 1024))} MB)`;
                 continue;
             }
             return { ok: true, buffer, url };
@@ -95,7 +114,14 @@ export async function fetchAudioArrayBuffer(
             if (options?.signal?.aborted) {
                 return { ok: false, message: "Audio fetch aborted." };
             }
-            lastError = err instanceof Error ? err.message : String(err);
+            lastError = controller.signal.aborted
+                ? `Audio fetch timed out after ${timeoutMs}ms`
+                : err instanceof Error
+                    ? err.message
+                    : String(err);
+        } finally {
+            if (timer !== null) clearTimeout(timer);
+            options?.signal?.removeEventListener("abort", onOuterAbort);
         }
     }
     return { ok: false, message: lastError };

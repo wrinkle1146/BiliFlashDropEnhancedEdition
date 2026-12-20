@@ -1,6 +1,9 @@
 import {
+    buildDouyinDetailUrl,
     extractBilibiliAudioFromPlayinfo,
+    extractDouyinAudioFromPlayer,
     extractDouyinAudiosFromPayload,
+    isDouyinAwemeEndpoint,
     selectBilibiliDashAudio,
     selectDouyinAudioFromAweme,
 } from "../src/document/audioCapture";
@@ -128,5 +131,81 @@ describe("Bilibili & Douyin audio URL extraction", () => {
         });
         expect(snaps).toHaveLength(1);
         expect(snaps[0].videoId).toBe("111");
+    });
+
+    test("buildDouyinDetailUrl includes required webapp params and backup_url supports arrays", () => {
+        const url = buildDouyinDetailUrl("7719803219974638867");
+        const parsed = new URL(url);
+        expect(parsed.pathname).toBe("/aweme/v1/web/aweme/detail/");
+        expect(parsed.searchParams.get("aweme_id")).toBe("7719803219974638867");
+        expect(parsed.searchParams.get("device_platform")).toBe("webapp");
+        expect(parsed.searchParams.get("aid")).toBe("6383");
+
+        const snap = selectDouyinAudioFromAweme({
+            aweme_id: "7719803219974638867",
+            video: {
+                duration: 175253,
+                bit_rate_audio: [
+                    {
+                        audio_meta: {
+                            bitrate: 45600,
+                            url_list: {
+                                fallback_url: "/aweme/v1/play/?video_id=abc",
+                                main_url: "https://v26.douyinvod.com/main.m4a",
+                                backup_url: ["https://v3.douyinvod.com/b1.m4a", "https://v9.douyinvod.com/b2.m4a"],
+                            },
+                        },
+                    },
+                ],
+            },
+        });
+        expect(snap?.urls).toEqual([
+            "https://www.douyin.com/aweme/v1/play/?video_id=abc",
+            "https://v26.douyinvod.com/main.m4a",
+            "https://v3.douyinvod.com/b1.m4a",
+            "https://v9.douyinvod.com/b2.m4a",
+        ]);
+    });
+
+    test("extractDouyinAudioFromPlayer extracts pure audio only and guards vid mismatch", () => {
+        const player = {
+            duration: 175.2,
+            config: {
+                vid: "7719803219974638867",
+                DASHPlugin: {
+                    dashOpts: {
+                        dynamic_video: {
+                            playInfoList: [
+                                {
+                                    bitrate: 920423,
+                                    main_url: "https://v11.douyinvod.com/media-video-avc1/",
+                                },
+                                {
+                                    bitrate: 45862,
+                                    audioQuality: "normal",
+                                    codec_type: "aac",
+                                    fallback_url: "https://www.douyin.com/aweme/v1/play/?aid=6383&file_id=audio1",
+                                    main_url: "https://v11.douyinvod.com/media-audio-und-mp4a/",
+                                    backup_url_1: "https://v26.douyinvod.com/media-audio-und-mp4a/",
+                                },
+                            ],
+                        },
+                    },
+                },
+            },
+        };
+
+        const matched = extractDouyinAudioFromPlayer(player, "7719803219974638867");
+        expect(matched).not.toBeNull();
+        expect(matched!.urls).toEqual([
+            "https://www.douyin.com/aweme/v1/play/?aid=6383&file_id=audio1",
+            "https://v11.douyinvod.com/media-audio-und-mp4a/",
+            "https://v26.douyinvod.com/media-audio-und-mp4a/",
+        ]);
+        expect(matched!.durationSec).toBe(175.2);
+        expect(extractDouyinAudioFromPlayer(player, "999999")).toBeNull();
+
+        expect(isDouyinAwemeEndpoint("https://www.douyin.com/aweme/v2/web/module/feed/?module_id=300310")).toBe(true);
+        expect(isDouyinAwemeEndpoint("https://www.douyin.com/aweme/v1/web/aweme/related/?aweme_id=1")).toBe(true);
     });
 });

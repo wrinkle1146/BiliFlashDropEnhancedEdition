@@ -8,7 +8,7 @@ import Config from "../config";
 import { getCategoryList, getCategorySupport, getCategoryWikiLink } from "../config/categoryGroups";
 import { ActionType, Category, SegmentUUID, SponsorHideType, SponsorSourceType, SponsorTime } from "../types";
 import Utils from "../utils";
-import { categoryDisplayName, getAdvanceSkipText, getSkippingText } from "../utils/categoryUtils";
+import { categoryDisplayName } from "../utils/categoryUtils";
 import StackNoticeComponent from "./StackNoticeComponent";
 import { expandStackCard, setStackCardExpanded } from "../render/SkipNoticeStack";
 import NoticeTextSelectionComponent from "./NoticeTextSectionComponent";
@@ -26,7 +26,16 @@ import { getCid, getVideo, getVideoID } from "../utils/video";
 import { getContentApp } from "../content/app";
 import { CONTENT_EVENTS } from "../content/app/events";
 
-import { SegmentPlaybackState, initialPlayback, isAutoSkipCard, isUpcomingCard, noticePresentation } from "../notices/SkipNoticeModel";
+import {
+    SegmentPlaybackState,
+    getSkipNoticeActionLabel,
+    getSkipNoticeTitle,
+    initialPlayback,
+    isAutoSkipCard,
+    isLocalAiOnlySegments,
+    isUpcomingCard,
+    noticePresentation,
+} from "../notices/SkipNoticeModel";
 
 export interface SkipNoticeProps {
     ruleCard: RuleCard;
@@ -128,7 +137,7 @@ class SkipNoticeComponent extends React.Component<SkipNoticeProps, SkipNoticeSta
     };
 
     private isLocalAiOnly(): boolean {
-        return this.segments.length > 0 && this.segments.every((s) => s.source === SponsorSourceType.LocalAI);
+        return isLocalAiOnlySegments(this.segments);
     }
 
     private dismissLocalAiSegments(): void {
@@ -168,10 +177,7 @@ class SkipNoticeComponent extends React.Component<SkipNoticeProps, SkipNoticeSta
             {(this.isSpeedUpForCurrentSegment() || this.speedUpPaused) && this.getSpeedUpControlButton()}
         </>;
 
-        const baseTitle = this.upcoming
-            ? getAdvanceSkipText(this.segments, this.playback[0] === SegmentPlaybackState.Skipped)
-            : getSkippingText(this.segments, this.hasSkipped());
-        const noticeTitle = this.isLocalAiOnly() ? `[AI] ${baseTitle}` : baseTitle;
+        const noticeTitle = getSkipNoticeTitle(this.segments, this.props.ruleCard);
 
         return (
             <StackNoticeComponent
@@ -192,6 +198,7 @@ class SkipNoticeComponent extends React.Component<SkipNoticeProps, SkipNoticeSta
                 logoFill={Config.config.barTypes[this.segments[0].category].color}
                 firstColumn={firstColumn}
                 bottomRow={[...this.getMessageBoxes(), ...this.getBottomRow()]}
+                getVideo={getVideo}
             ></StackNoticeComponent>
         );
     }
@@ -842,38 +849,11 @@ class SkipNoticeComponent extends React.Component<SkipNoticeProps, SkipNoticeSta
     }
 
     private getSkipButtonText(buttonIndex: number, forceType?: ActionType): string {
-        switch (this.playback[buttonIndex]) {
-            case SegmentPlaybackState.Skipped:
-                return this.getUndoText(forceType);
-            case SegmentPlaybackState.Pending:
-                return this.getStartText(forceType);
-        }
-    }
-
-    private getUndoText(forceType?: ActionType): string {
-        const actionType = forceType || this.segments[0].actionType;
-        switch (actionType) {
-            case ActionType.Mute: {
-                return chrome.i18n.getMessage("unmute");
-            }
-            case ActionType.Skip:
-            default: {
-                return chrome.i18n.getMessage("unskip");
-            }
-        }
-    }
-
-    private getStartText(forceType?: ActionType): string {
-        const actionType = forceType || this.segments[0].actionType;
-        switch (actionType) {
-            case ActionType.Mute: {
-                return chrome.i18n.getMessage("mute");
-            }
-            case ActionType.Skip:
-            default: {
-                return chrome.i18n.getMessage("skip");
-            }
-        }
+        return getSkipNoticeActionLabel(
+            forceType || this.segments[0].actionType,
+            this.playback[buttonIndex],
+            false
+        );
     }
 }
 

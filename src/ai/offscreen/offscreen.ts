@@ -88,21 +88,40 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
                 sendResponse(decoded);
                 return;
             }
-            const reply = await runner.request({
-                type: "whisperTranscribe",
-                id: message.requestId,
-                protocol: message.protocol,
-                pcm: decoded.pcm,
-                audioSec: decoded.audioSec,
-                modelId: message.modelId,
-                devicePreference: message.devicePreference,
-                language: message.language,
-                maxNewTokens: message.maxNewTokens,
-                chunkLengthSec: message.chunkLengthSec,
-                strideLengthSec: message.strideLengthSec,
-                ortMjsUrl: message.ortMjsUrl,
-                ortWasmUrl: message.ortWasmUrl,
-            });
+            const reply = await runner.request(
+                {
+                    type: "whisperTranscribe",
+                    id: message.requestId,
+                    protocol: message.protocol,
+                    pcm: decoded.pcm,
+                    audioSec: decoded.audioSec,
+                    modelId: message.modelId,
+                    devicePreference: message.devicePreference,
+                    language: message.language,
+                    maxNewTokens: message.maxNewTokens,
+                    chunkLengthSec: message.chunkLengthSec,
+                    strideLengthSec: message.strideLengthSec,
+                    ortMjsUrl: message.ortMjsUrl,
+                    ortWasmUrl: message.ortWasmUrl,
+                },
+                (progress) => {
+                    try {
+                        chrome.runtime.sendMessage(
+                            {
+                                message: "whisperProgress",
+                                requestId: message.requestId,
+                                done: progress.done,
+                                total: progress.total,
+                            },
+                            () => {
+                                void chrome.runtime?.lastError;
+                            }
+                        );
+                    } catch {
+                        // Ignore if background service worker is restarting.
+                    }
+                }
+            );
             sendResponse(reply);
         })();
         return true;

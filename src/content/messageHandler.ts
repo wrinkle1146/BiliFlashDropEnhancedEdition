@@ -12,7 +12,7 @@ import { checkVideoIDChange, getChannelIDInfo, getVideo, getVideoID } from "../u
 import { getContentApp } from "./app";
 import { CONTENT_EVENTS } from "./app/events";
 import { handlePopupInfoRequest } from "./popupManager";
-import { updateLocalAiProgress } from "./localAiManager";
+import { updateLocalAiProgress, updateWhisperProgress } from "./localAiManager";
 import { contentState, syncContentStateStore } from "./state";
 import { refreshMinimumDuration } from "./segmentVisibility";
 
@@ -139,6 +139,14 @@ export function handleContentMessage(
         case "localAiProgress":
             updateLocalAiProgress({
                 videoID: request.videoID,
+                cid: request.cid,
+                done: request.done,
+                total: request.total,
+            });
+            return;
+        case "whisperProgress":
+            updateWhisperProgress({
+                videoId: request.videoId,
                 cid: request.cid,
                 done: request.done,
                 total: request.total,

@@ -1,4 +1,20 @@
 import {
+    clearCacheByRepoPrefix,
+    collectMatchedLocalFiles,
+    FetchLike,
+    isUsableCachedResponse,
+    listRepoCachedFiles,
+    LocalFileLike,
+    LocalImportPlanItem,
+    ModelCacheLike,
+    ModelCacheStorageLike,
+    readResponseByteLength,
+    sanitizeTokenizerConfigText,
+    streamDownloadFilesToCache,
+    streamImportPlanToCache,
+    TransferProgress,
+} from "./cacheStore";
+import {
     CachedModelStatus,
     DEFAULT_LOCAL_AI_REPO,
     DEFAULT_POSTPROCESS_CONFIG,
@@ -12,45 +28,16 @@ import {
     SHARED_MODEL_FILES,
     TRANSFORMERS_CACHE_NAME,
 } from "./types";
-import {
-    canonicalModelUrl,
-    canonicalRepoPrefix,
-    resolveFetchCandidates,
-    resolveHostChain,
-} from "./urls";
+import { canonicalModelUrl, resolveHostChain } from "./urls";
 
-export type CacheKeyLike = string | { readonly url: string };
-
-export interface ModelCacheLike {
-    match(key: string): Promise<Response | undefined>;
-    put(key: string, response: Response): Promise<void>;
-    delete(key: string): Promise<boolean>;
-    keys(): Promise<readonly CacheKeyLike[]>;
-}
-
-export interface ModelCacheStorageLike {
-    open(name: string): Promise<ModelCacheLike>;
-}
-
-export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
-
-export interface LocalFileLike {
-    readonly name: string;
-    readonly size: number;
-    readonly webkitRelativePath?: string;
-    text(): Promise<string>;
-    stream?: () => ReadableStream<Uint8Array>;
-    arrayBuffer(): Promise<ArrayBuffer>;
-}
-
-export interface TransferProgress {
-    readonly phase: "downloading" | "importing";
-    readonly path: string;
-    readonly fileIndex: number;
-    readonly fileCount: number;
-    readonly bytes: number;
-    readonly totalBytes: number;
-}
+export type {
+    CacheKeyLike,
+    FetchLike,
+    LocalFileLike,
+    ModelCacheLike,
+    ModelCacheStorageLike,
+    TransferProgress,
+} from "./cacheStore";
 
 export interface LocalImportResult {
     readonly importedFiles: string[];
@@ -105,29 +92,6 @@ for (const variant of MODEL_VARIANT_ORDER) {
     ONNX_BASENAME_TO_REPO_PATH[dataBase] = spec.dataFile;
 }
 
-function cacheKeyUrl(entry: CacheKeyLike): string | null {
-    if (typeof entry === "string") return entry || null;
-    return typeof entry.url === "string" && entry.url ? entry.url : null;
-}
-
-function mimeTypeForPath(path: string): string {
-    if (path.endsWith(".json")) return "application/json; charset=utf-8";
-    return "application/octet-stream";
-}
-
-function sanitizeTokenizerConfigText(rawText: string): string {
-    try {
-        const parsed = JSON.parse(rawText) as Record<string, unknown>;
-        if ("local_files_only" in parsed) {
-            delete parsed.local_files_only;
-            return JSON.stringify(parsed, null, 2);
-        }
-    } catch {
-        // Keep original text if invalid JSON; caller validates separately.
-    }
-    return rawText;
-}
-
 function parsePostprocessConfig(rawText: string): PostprocessConfig {
     try {
         const parsed = JSON.parse(rawText) as Partial<PostprocessConfig>;
@@ -145,7 +109,9 @@ function parsePostprocessConfig(rawText: string): PostprocessConfig {
  * to its canonical relative path inside the model repo, or `null` for unrelated files
  * (e.g. `.DS_Store`, `README.md`, `*.py`).
  */
-export function matchLocalFileToRepoPath(file: Pick<LocalFileLike, "name" | "webkitRelativePath">): string | null {
+export function matchLocalFileToRepoPath(
+    file: Pick<LocalFileLike, "name" | "webkitRelativePath">
+): string | null {
     const rawRel = (file.webkitRelativePath || file.name || "").replace(/\\/g, "/").replace(/^\/+/, "");
     const segments = rawRel.split("/").filter(Boolean);
     if (segments.length === 0) return null;
@@ -169,52 +135,21 @@ export function matchLocalFileToRepoPath(file: Pick<LocalFileLike, "name" | "web
     return null;
 }
 
-async function readResponseByteLength(resp: Response | undefined): Promise<number> {
-    if (!resp) return 0;
-    const cl = resp.headers?.get?.("content-length");
-    if (cl !== null && cl !== undefined && cl !== "") {
-        const parsed = Number(cl);
-        if (Number.isFinite(parsed) && parsed >= 0) return parsed;
-    }
-    return 0;
-}
-
-function isUsableCachedResponse(resp: Response | undefined): boolean {
-    if (!resp) return false;
-    if (typeof resp.ok === "boolean" && !resp.ok) return false;
-    const cl = resp.headers?.get?.("content-length");
-    if (cl !== null && cl !== undefined && cl !== "") {
-        const parsed = Number(cl);
-        if (!Number.isFinite(parsed) || parsed <= 0) return false;
-    }
-    return true;
-}
-
 export async function inspectCachedModel(
     cacheStorage: ModelCacheStorageLike = caches,
     repo: string = DEFAULT_LOCAL_AI_REPO
 ): Promise<CachedModelStatus> {
     const cache = await cacheStorage.open(TRANSFORMERS_CACHE_NAME);
-    const prefix = canonicalRepoPrefix(repo);
-    const keys = await cache.keys();
-
-    const presentFiles = new Set<string>();
-    for (const k of keys) {
-        const url = cacheKeyUrl(k);
-        if (url && url.startsWith(prefix)) {
-            presentFiles.add(url.slice(prefix.length));
-        }
-    }
+    const presentFiles = await listRepoCachedFiles(cache, repo);
 
     let sharedBytes = 0;
     const validShared = new Set<string>();
     for (const f of SHARED_MODEL_FILES) {
-        if (presentFiles.has(f)) {
-            const resp = await cache.match(canonicalModelUrl(repo, f));
-            if (isUsableCachedResponse(resp)) {
-                validShared.add(f);
-                sharedBytes += await readResponseByteLength(resp);
-            }
+        if (!presentFiles.has(f)) continue;
+        const resp = await cache.match(canonicalModelUrl(repo, f));
+        if (isUsableCachedResponse(resp)) {
+            validShared.add(f);
+            sharedBytes += await readResponseByteLength(resp);
         }
     }
 
@@ -226,19 +161,18 @@ export async function inspectCachedModel(
 
     for (const variant of MODEL_VARIANT_ORDER) {
         const spec = MODEL_VARIANTS[variant];
-        if (presentFiles.has(spec.onnxFile) && presentFiles.has(spec.dataFile)) {
-            const [rOnnx, rData] = await Promise.all([
-                cache.match(canonicalModelUrl(repo, spec.onnxFile)),
-                cache.match(canonicalModelUrl(repo, spec.dataFile)),
-            ]);
-            if (!isUsableCachedResponse(rOnnx) || !isUsableCachedResponse(rData)) {
-                continue;
-            }
-            installedVariants.push(variant);
-            const bytes = (await readResponseByteLength(rOnnx)) + (await readResponseByteLength(rData));
-            variantBytes[variant] = bytes || spec.approxBytes;
-            totalVariantBytes += variantBytes[variant]!;
+        if (!presentFiles.has(spec.onnxFile) || !presentFiles.has(spec.dataFile)) continue;
+        const [rOnnx, rData] = await Promise.all([
+            cache.match(canonicalModelUrl(repo, spec.onnxFile)),
+            cache.match(canonicalModelUrl(repo, spec.dataFile)),
+        ]);
+        if (!isUsableCachedResponse(rOnnx) || !isUsableCachedResponse(rData)) {
+            continue;
         }
+        installedVariants.push(variant);
+        const bytes = (await readResponseByteLength(rOnnx)) + (await readResponseByteLength(rData));
+        variantBytes[variant] = bytes || spec.approxBytes;
+        totalVariantBytes += variantBytes[variant]!;
     }
 
     let postprocessConfig = DEFAULT_POSTPROCESS_CONFIG;
@@ -250,9 +184,10 @@ export async function inspectCachedModel(
     }
 
     const ready = missingShared.length === 0 && installedVariants.length > 0;
-    const meta = installedVariants.length > 0 || validShared.size > 0
-        ? await readCachedModelMeta(cache, repo)
-        : {};
+    const meta =
+        installedVariants.length > 0 || validShared.size > 0
+            ? await readCachedModelMeta(cache, repo)
+            : {};
     const outdatedVariants = ready
         ? installedVariants.filter(
             (v) =>
@@ -286,21 +221,8 @@ export async function importLocalFilesToCache(options: {
     onProgress?: (progress: TransferProgress) => void;
     signal?: AbortSignal;
 }): Promise<LocalImportResult> {
-    const cacheStorage = options.cacheStorage ?? caches;
     const repo = options.repo ?? DEFAULT_LOCAL_AI_REPO;
-    const matched = new Map<string, LocalFileLike>();
-
-    for (const file of options.files) {
-        const repoPath = matchLocalFileToRepoPath(file);
-        if (!repoPath) continue;
-        // Prefer shallower path if duplicate matches occur.
-        const existing = matched.get(repoPath);
-        const curDepth = (file.webkitRelativePath || file.name).split(/[\\/]/).length;
-        const oldDepth = existing ? (existing.webkitRelativePath || existing.name).split(/[\\/]/).length : Infinity;
-        if (!existing || curDepth < oldDepth) {
-            matched.set(repoPath, file);
-        }
-    }
+    const matched = collectMatchedLocalFiles(options.files, matchLocalFileToRepoPath);
 
     const missingRequired = REQUIRED_SHARED_MODEL_FILES.filter((f) => !matched.has(f));
     if (missingRequired.length > 0) {
@@ -316,7 +238,9 @@ export async function importLocalFilesToCache(options: {
         throw new Error("config.json is not valid JSON.");
     }
     if (parsedConfig.model_type !== "modernbert") {
-        throw new Error(`Unsupported model_type "${String(parsedConfig.model_type)}" (expected "modernbert").`);
+        throw new Error(
+            `Unsupported model_type "${String(parsedConfig.model_type)}" (expected "modernbert").`
+        );
     }
 
     // Detect complete ONNX variants (both .onnx graph and .onnx_data weights must be paired).
@@ -340,93 +264,45 @@ export async function importLocalFilesToCache(options: {
         throw new Error(`No complete ONNX model variant (.onnx + .onnx_data) found${detail}.`);
     }
 
-    // Build ordered write plan.
-    const plan: Array<{ path: string; file?: LocalFileLike; overrideText?: string; size: number }> = [];
+    const plan: LocalImportPlanItem[] = [];
     for (const f of SHARED_MODEL_FILES) {
         const file = matched.get(f);
         if (f === "tokenizer_config.json" && file) {
             const sanitized = sanitizeTokenizerConfigText(await file.text());
-            plan.push({ path: f, overrideText: sanitized, size: new TextEncoder().encode(sanitized).byteLength });
+            plan.push({
+                path: f,
+                overrideText: sanitized,
+                size: new TextEncoder().encode(sanitized).byteLength,
+            });
         } else if (f === "postprocess.json" && !file) {
             const fallback = JSON.stringify(DEFAULT_POSTPROCESS_CONFIG, null, 2);
-            plan.push({ path: f, overrideText: fallback, size: new TextEncoder().encode(fallback).byteLength });
+            plan.push({
+                path: f,
+                overrideText: fallback,
+                size: new TextEncoder().encode(fallback).byteLength,
+            });
         } else if (file) {
             plan.push({ path: f, file, size: file.size });
         }
     }
+    const rollbackPairs: Array<[string, string]> = [];
     for (const variant of completeVariants) {
         const spec = MODEL_VARIANTS[variant];
         const gFile = matched.get(spec.onnxFile)!;
         const dFile = matched.get(spec.dataFile)!;
         plan.push({ path: spec.onnxFile, file: gFile, size: gFile.size });
         plan.push({ path: spec.dataFile, file: dFile, size: dFile.size });
+        rollbackPairs.push([spec.onnxFile, spec.dataFile]);
     }
 
-    const totalBytes = plan.reduce((sum, item) => sum + item.size, 0);
-    const cache = await cacheStorage.open(TRANSFORMERS_CACHE_NAME);
-    const importedFiles: string[] = [];
-    const importedSet = new Set<string>();
-    let writtenBytes = 0;
-
-    try {
-        for (let i = 0; i < plan.length; i++) {
-            if (options.signal?.aborted) {
-                throw new DOMException("Import aborted", "AbortError");
-            }
-            const item = plan[i];
-            options.onProgress?.({
-                phase: "importing",
-                path: item.path,
-                fileIndex: i + 1,
-                fileCount: plan.length,
-                bytes: writtenBytes,
-                totalBytes,
-            });
-
-            const key = canonicalModelUrl(repo, item.path);
-            const headers = new Headers({
-                "content-type": mimeTypeForPath(item.path),
-                "content-length": String(item.size),
-            });
-
-            let response: Response;
-            if (item.overrideText !== undefined) {
-                response = new Response(item.overrideText, { status: 200, headers });
-            } else if (item.file?.stream) {
-                // Stream directly from disk File into Cache Storage without holding full weight blob in JS heap.
-                response = new Response(item.file.stream(), { status: 200, headers });
-            } else {
-                const buf = await item.file!.arrayBuffer();
-                response = new Response(buf, { status: 200, headers });
-            }
-
-            await cache.put(key, response);
-            importedFiles.push(item.path);
-            importedSet.add(item.path);
-            writtenBytes += item.size;
-            options.onProgress?.({
-                phase: "importing",
-                path: item.path,
-                fileIndex: i + 1,
-                fileCount: plan.length,
-                bytes: writtenBytes,
-                totalBytes,
-            });
-        }
-    } catch (err) {
-        // Roll back half-written variant pairs (e.g. `.onnx` written before `.onnx_data` aborted)
-        // so Cache Storage does not accumulate orphaned graph files.
-        for (const variant of completeVariants) {
-            const spec = MODEL_VARIANTS[variant];
-            const wroteOnnx = importedSet.has(spec.onnxFile);
-            const wroteData = importedSet.has(spec.dataFile);
-            if (wroteOnnx !== wroteData) {
-                await cache.delete(canonicalModelUrl(repo, spec.onnxFile)).catch(() => undefined);
-                await cache.delete(canonicalModelUrl(repo, spec.dataFile)).catch(() => undefined);
-            }
-        }
-        throw err;
-    }
+    const { importedFiles, totalBytes, cache } = await streamImportPlanToCache({
+        repo,
+        plan,
+        rollbackPairs,
+        cacheStorage: options.cacheStorage,
+        onProgress: options.onProgress,
+        signal: options.signal,
+    });
 
     const prevMeta = await readCachedModelMeta(cache, repo);
     const nextVariants: Partial<Record<ModelVariant, string>> = {
@@ -460,7 +336,6 @@ export async function downloadModelToCache(options: {
 }): Promise<{ downloadedFiles: string[]; totalBytes: number }> {
     const repo = options.repo ?? DEFAULT_LOCAL_AI_REPO;
     const cacheStorage = options.cacheStorage ?? caches;
-    const fetchImpl: FetchLike = options.fetchImpl ?? ((url, init) => globalThis.fetch(url, init));
     const cache = await cacheStorage.open(TRANSFORMERS_CACHE_NAME);
     const spec = MODEL_VARIANTS[options.variant];
 
@@ -473,177 +348,28 @@ export async function downloadModelToCache(options: {
         prevMeta.sharedVersion !== LOCAL_AI_MODEL_VERSION ||
         prevMeta.variants?.[options.variant] !== LOCAL_AI_MODEL_VERSION;
 
-    // Estimate total bytes (exact once headers arrive; approxBytes beforehand).
-    const approxSizeFor = (path: string): number => {
-        if (path === spec.dataFile) return spec.approxBytes;
-        if (path === "tokenizer.json") return 34_000_000;
-        if (path === spec.onnxFile) return 750_000;
-        return 4_000;
-    };
-
-    let estimatedTotal = filesToEnsure.reduce((sum, p) => sum + approxSizeFor(p), 0);
-    let completedBytes = 0;
-    const downloadedFiles: string[] = [];
-
-    try {
-        for (let idx = 0; idx < filesToEnsure.length; idx++) {
-            if (options.signal?.aborted) {
-                throw new DOMException("Download aborted", "AbortError");
-            }
-            const path = filesToEnsure[idx];
-            const key = canonicalModelUrl(repo, path);
-            const isVariantFile = path === spec.onnxFile || path === spec.dataFile;
-            const shouldForceFile = isVariantFile ? forceVariant : forceShared;
-            const existing = await cache.match(key);
-            if (!shouldForceFile && isUsableCachedResponse(existing)) {
-                const existingBytes = (await readResponseByteLength(existing)) || approxSizeFor(path);
-                completedBytes += existingBytes;
-                options.onProgress?.({
-                    phase: "downloading",
-                    path,
-                    fileIndex: idx + 1,
-                    fileCount: filesToEnsure.length,
-                    bytes: completedBytes,
-                    totalBytes: Math.max(estimatedTotal, completedBytes),
-                });
-                continue;
-            }
-
-        let fetchedResp: Response | null = null;
-        let lastError: unknown = null;
-
-        outer: for (const src of sources) {
-            const candidates = resolveFetchCandidates(key, src);
-            for (const url of candidates) {
-                try {
-                    const resp = await fetchImpl(url, { signal: options.signal });
-                    if (resp.ok) {
-                        fetchedResp = resp;
-                        break outer;
-                    }
-                    lastError = new Error(`HTTP ${resp.status} for ${url}`);
-                } catch (err) {
-                    if (options.signal?.aborted) throw err;
-                    lastError = err;
-                }
-            }
-        }
-
-        if (!fetchedResp) {
-            if (path === "postprocess.json") {
-                const fallback = JSON.stringify(DEFAULT_POSTPROCESS_CONFIG, null, 2);
-                const bytes = new TextEncoder().encode(fallback).byteLength;
-                await cache.put(
-                    key,
-                    new Response(fallback, {
-                        status: 200,
-                        headers: {
-                            "content-type": "application/json; charset=utf-8",
-                            "content-length": String(bytes),
-                        },
-                    })
-                );
-                completedBytes += bytes;
-                downloadedFiles.push(path);
-                continue;
-            }
-            throw lastError instanceof Error ? lastError : new Error(`Failed to fetch ${path}`);
-        }
-
-        const headerLen = Number(fetchedResp.headers?.get?.("content-length") || 0);
-        const fileExpected = Number.isFinite(headerLen) && headerLen > 0 ? headerLen : approxSizeFor(path);
-        estimatedTotal = estimatedTotal - approxSizeFor(path) + fileExpected;
-
-        if (path === "tokenizer_config.json") {
-            const cleaned = sanitizeTokenizerConfigText(await fetchedResp.text());
-            const size = new TextEncoder().encode(cleaned).byteLength;
-            await cache.put(
-                key,
-                new Response(cleaned, {
-                    status: 200,
-                    headers: {
-                        "content-type": "application/json; charset=utf-8",
-                        "content-length": String(size),
-                    },
-                })
-            );
-            completedBytes += size;
-            downloadedFiles.push(path);
-            options.onProgress?.({
-                phase: "downloading",
-                path,
-                fileIndex: idx + 1,
-                fileCount: filesToEnsure.length,
-                bytes: completedBytes,
-                totalBytes: Math.max(estimatedTotal, completedBytes),
-            });
-            continue;
-        }
-
-        // Stream response into Cache Storage while reporting incremental byte progress.
-        if (fetchedResp.body && typeof ReadableStream !== "undefined") {
-            const reader = fetchedResp.body.getReader();
-            let fileReceived = 0;
-            const stream = new ReadableStream<Uint8Array>({
-                async pull(controller) {
-                    const { done, value } = await reader.read();
-                    if (done) {
-                        controller.close();
-                        return;
-                    }
-                    if (value) {
-                        fileReceived += value.byteLength;
-                        options.onProgress?.({
-                            phase: "downloading",
-                            path,
-                            fileIndex: idx + 1,
-                            fileCount: filesToEnsure.length,
-                            bytes: completedBytes + fileReceived,
-                            totalBytes: Math.max(estimatedTotal, completedBytes + fileReceived),
-                        });
-                        controller.enqueue(value);
-                    }
-                },
-                cancel(reason) {
-                    return reader.cancel(reason);
-                },
-            });
-            const headers = new Headers({
-                "content-type": mimeTypeForPath(path),
-            });
-            if (headerLen > 0) headers.set("content-length", String(headerLen));
-            await cache.put(key, new Response(stream, { status: 200, headers }));
-            completedBytes += fileReceived || fileExpected;
-        } else {
-            const buf = await fetchedResp.arrayBuffer();
-            const headers = new Headers({
-                "content-type": mimeTypeForPath(path),
-                "content-length": String(buf.byteLength),
-            });
-            await cache.put(key, new Response(buf, { status: 200, headers }));
-            completedBytes += buf.byteLength;
-        }
-
-        downloadedFiles.push(path);
-        options.onProgress?.({
-            phase: "downloading",
-            path,
-            fileIndex: idx + 1,
-            fileCount: filesToEnsure.length,
-            bytes: completedBytes,
-            totalBytes: Math.max(estimatedTotal, completedBytes),
-        });
-        }
-    } catch (err) {
-        // Roll back half-written variant pair if aborted/failed between `.onnx` and `.onnx_data`.
-        const wroteOnnx = downloadedFiles.includes(spec.onnxFile);
-        const wroteData = downloadedFiles.includes(spec.dataFile);
-        if (wroteOnnx !== wroteData) {
-            await cache.delete(canonicalModelUrl(repo, spec.onnxFile)).catch(() => undefined);
-            await cache.delete(canonicalModelUrl(repo, spec.dataFile)).catch(() => undefined);
-        }
-        throw err;
-    }
+    const { downloadedFiles, totalBytes } = await streamDownloadFilesToCache({
+        repo,
+        files: filesToEnsure,
+        sources,
+        approxSizeFor: (path) => {
+            if (path === spec.dataFile) return spec.approxBytes;
+            if (path === "tokenizer.json") return 34_000_000;
+            if (path === spec.onnxFile) return 750_000;
+            return 4_000;
+        },
+        shouldForce: (path) =>
+            path === spec.onnxFile || path === spec.dataFile ? forceVariant : forceShared,
+        onMissingFile: (path) =>
+            path === "postprocess.json"
+                ? { body: JSON.stringify(DEFAULT_POSTPROCESS_CONFIG, null, 2) }
+                : undefined,
+        rollbackPairs: [[spec.onnxFile, spec.dataFile]],
+        cacheStorage,
+        fetchImpl: options.fetchImpl,
+        onProgress: options.onProgress,
+        signal: options.signal,
+    });
 
     if (downloadedFiles.length > 0) {
         const nextVariants: Partial<Record<ModelVariant, string>> = {
@@ -656,7 +382,7 @@ export async function downloadModelToCache(options: {
         });
     }
 
-    return { downloadedFiles, totalBytes: completedBytes };
+    return { downloadedFiles, totalBytes };
 }
 
 export async function clearCachedModel(options?: {
@@ -685,14 +411,5 @@ export async function clearCachedModel(options?: {
         return removed;
     }
 
-    const prefix = canonicalRepoPrefix(repo);
-    const keys = await cache.keys();
-    let removed = 0;
-    for (const k of keys) {
-        const url = cacheKeyUrl(k);
-        if (url && url.startsWith(prefix)) {
-            if (await cache.delete(url)) removed++;
-        }
-    }
-    return removed;
+    return clearCacheByRepoPrefix(cache, repo);
 }

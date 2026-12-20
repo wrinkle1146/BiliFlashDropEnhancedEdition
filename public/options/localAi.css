@@ -206,6 +206,32 @@
     color: var(--lai-accent);
 }
 
+.local-ai-master-switch.is-compact {
+    padding: 5px 10px;
+    gap: 8px;
+}
+
+.local-ai-master-switch.is-compact .switch {
+    width: 34px;
+    min-width: 34px;
+    height: 20px;
+}
+
+.local-ai-master-switch.is-compact .slider::before {
+    width: 12px;
+    height: 12px;
+    left: 4px;
+    bottom: 4px;
+}
+
+.local-ai-master-switch.is-compact input:checked + .slider::before {
+    transform: translateX(14px);
+}
+
+.local-ai-master-switch.is-compact .local-ai-master-switch-text {
+    font-size: 12.5px;
+}
+
 /* === 2. Calm Capability & Model Status Strip === */
 
 .local-ai-status-strip {
@@ -298,6 +324,24 @@
     margin-bottom: 12px;
 }
 
+.local-ai-section-header.is-split {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: 12px 16px;
+}
+
+.local-ai-section-header.is-flush {
+    margin-bottom: 0;
+}
+
+.local-ai-section-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+    flex: 1;
+}
+
 .local-ai-section-title-group {
     display: flex;
     flex-wrap: wrap;
@@ -336,6 +380,10 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px 16px;
+}
+
+.local-ai-form-grid.is-three-col {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .local-ai-field {
@@ -408,6 +456,7 @@
     color: var(--lai-text-strong);
     font: inherit;
     font-size: 13px;
+    text-align: left;
     outline: none;
 }
 
@@ -654,6 +703,16 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 10px;
+}
+
+.local-ai-whisper-actions {
+    margin-top: 12px;
+}
+
+.local-ai-subsection {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--lai-border-subtle);
 }
 
 /* === 7. Transfer Progress, Self-Test & Feedback Banners === */
@@ -1011,8 +1070,14 @@
         align-self: flex-start;
     }
 
-    .local-ai-form-grid {
+    .local-ai-form-grid,
+    .local-ai-form-grid.is-three-col {
         grid-template-columns: minmax(0, 1fr);
+    }
+
+    .local-ai-section-header.is-split {
+        flex-direction: column;
+        align-items: stretch;
     }
 
     .local-ai-segmented-tabs {

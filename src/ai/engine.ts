@@ -2,7 +2,7 @@ import type { LocalAiBenchmarkRowResult } from "./benchmark";
 import { selectHost } from "./host";
 import type { ComputeHost } from "./host/types";
 import { createSessionJobStorage, JobStorage, runChunkedDetectJob } from "./job";
-import { LOCAL_AI_PROTOCOL, OffscreenProbeReply, OffscreenReply, WorkerRequest } from "./offscreen/protocol";
+import { LOCAL_AI_PROTOCOL, OffscreenProbeReply, OffscreenReply, WhisperProgressPayload, WorkerRequest } from "./offscreen/protocol";
 import {
     DEFAULT_LOCAL_AI_REPO,
     LocalAiDetectResult,
@@ -12,7 +12,14 @@ import {
     ModelVariant,
     SubtitleCue,
 } from "./types";
-import type { WhisperModelId, WhisperTranscribeResult } from "./whisper/types";
+import {
+    DEFAULT_WHISPER_CHUNK_LENGTH_SEC,
+    DEFAULT_WHISPER_LANGUAGE,
+    DEFAULT_WHISPER_MAX_NEW_TOKENS,
+    DEFAULT_WHISPER_STRIDE_LENGTH_SEC,
+    WhisperModelId,
+    WhisperTranscribeResult,
+} from "./whisper/types";
 
 const IDLE_CLOSE_MS = 5 * 60 * 1000;
 const EPHEMERAL_IDLE_CLOSE_MS = 60 * 1000;
@@ -77,10 +84,11 @@ export class LocalAiEngine {
     private async runRequest<T extends OffscreenReply>(
         host: ComputeHost,
         req: WorkerRequest,
-        timeoutMs: number
+        timeoutMs: number,
+        onProgress?: (progress: WhisperProgressPayload) => void
     ): Promise<T> {
         try {
-            const reply = await host.request<T>(req, timeoutMs);
+            const reply = await host.request<T>(req, timeoutMs, onProgress);
             this.touchIdleTimer(host.ephemeral);
             return reply;
         } catch (err) {
@@ -237,6 +245,7 @@ export class LocalAiEngine {
         maxNewTokens?: number;
         chunkLengthSec?: number;
         strideLengthSec?: number;
+        onProgress?: (progress: WhisperProgressPayload) => void;
     }): Promise<WhisperTranscribeResult> {
         const host = this.resolveHost();
         if (!host) {
@@ -258,14 +267,15 @@ export class LocalAiEngine {
                     audioBase64: params.audioBase64,
                     modelId: params.modelId,
                     devicePreference: params.devicePreference,
-                    language: params.language || "zh",
-                    maxNewTokens: params.maxNewTokens ?? 440,
-                    chunkLengthSec: params.chunkLengthSec ?? 30,
-                    strideLengthSec: params.strideLengthSec ?? 5,
+                    language: params.language || DEFAULT_WHISPER_LANGUAGE,
+                    maxNewTokens: params.maxNewTokens ?? DEFAULT_WHISPER_MAX_NEW_TOKENS,
+                    chunkLengthSec: params.chunkLengthSec ?? DEFAULT_WHISPER_CHUNK_LENGTH_SEC,
+                    strideLengthSec: params.strideLengthSec ?? DEFAULT_WHISPER_STRIDE_LENGTH_SEC,
                     ortMjsUrl: ort.mjs,
                     ortWasmUrl: ort.wasm,
                 },
-                WHISPER_TIMEOUT_MS
+                WHISPER_TIMEOUT_MS,
+                params.onProgress
             );
         } catch (err) {
             return {

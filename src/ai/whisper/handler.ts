@@ -1,7 +1,15 @@
+import { KeyedRunCoordinator } from "../runCoordinator";
 import type { LocalAiDevicePreference } from "../types";
-import { buildWhisperCacheKey, WhisperResultCache } from "./cache";
+import { buildWhisperCacheKey, WhisperCacheEntry, WhisperResultCache } from "./cache";
 import { normalizeWhisperModelId } from "./models";
-import type { WhisperModelId, WhisperTranscribeResult } from "./types";
+import { DEFAULT_WHISPER_LANGUAGE, WhisperModelId, WhisperTranscribeResult } from "./types";
+
+export interface WhisperProgressEventPayload {
+    readonly videoId: string;
+    readonly cid: string;
+    readonly done: number;
+    readonly total: number;
+}
 
 export interface WhisperTranscribeRequestParams {
     readonly videoId: string;
@@ -15,6 +23,7 @@ export interface WhisperTranscribeRequestParams {
     readonly maxNewTokens?: number;
     readonly chunkLengthSec?: number;
     readonly strideLengthSec?: number;
+    readonly tabId?: number;
 }
 
 export interface WhisperCoordinatorDeps {
@@ -27,31 +36,39 @@ export interface WhisperCoordinatorDeps {
         maxNewTokens?: number;
         chunkLengthSec?: number;
         strideLengthSec?: number;
+        onProgress?: (progress: { done: number; total: number }) => void;
     }) => Promise<WhisperTranscribeResult>;
     resultCache: WhisperResultCache;
     disposeEngine: () => Promise<void>;
-}
-
-interface InFlightWhisperRun {
-    readonly videoId: string;
-    readonly generation: number;
-    readonly promise: Promise<WhisperTranscribeResult>;
-    cancelled: boolean;
+    publishProgress?: (tabId: number, payload: WhisperProgressEventPayload) => void;
 }
 
 /**
- * Coordinates background Whisper transcription requests:
+ * Coordinates background Whisper transcription requests via `KeyedRunCoordinator`:
  * - Checks `WhisperResultCache` before launching offscreen decode/inference.
  * - Deduplicates concurrent requests for the same `(modelId, videoId, cid, language)` key.
- * - Supports per-video cancellation (`cancelVideo`) for rapid Douyin feed switching and
- *   global invalidation (`invalidate`) when models or caches are cleared.
+ * - Supports per-video cancellation (`cancelVideo`) and global invalidation (`invalidate`).
  */
 export class WhisperTranscribeCoordinator {
-    private readonly inFlight = new Map<string, InFlightWhisperRun>();
-    private generation = 0;
-    private cacheEpoch = 0;
+    private readonly runs = new KeyedRunCoordinator<WhisperTranscribeResult>();
 
     constructor(private readonly deps: WhisperCoordinatorDeps) {}
+
+    async lookupCached(params: {
+        videoId: string;
+        cid: string;
+        modelId: WhisperModelId;
+        language: string;
+    }): Promise<(WhisperCacheEntry & { modelId: WhisperModelId }) | undefined> {
+        const videoId = String(params.videoId || "").trim();
+        const cid = String(params.cid || videoId).trim();
+        if (!videoId) return undefined;
+        const modelId = normalizeWhisperModelId(params.modelId);
+        const language = (params.language || DEFAULT_WHISPER_LANGUAGE).trim() || DEFAULT_WHISPER_LANGUAGE;
+        const cached = await this.deps.resultCache.get({ modelId, videoId, cid, language });
+        if (!cached || cached.cues.length === 0) return undefined;
+        return { ...cached, modelId };
+    }
 
     async transcribe(params: WhisperTranscribeRequestParams): Promise<WhisperTranscribeResult> {
         const videoId = String(params.videoId || "").trim();
@@ -60,121 +77,85 @@ export class WhisperTranscribeCoordinator {
             return { ok: false, code: "invalid-input", message: "Missing videoId for Whisper transcription." };
         }
         const modelId = normalizeWhisperModelId(params.modelId);
-        const language = (params.language || "zh").trim() || "zh";
+        const language = (params.language || DEFAULT_WHISPER_LANGUAGE).trim() || DEFAULT_WHISPER_LANGUAGE;
 
         const cacheKeyParams = { modelId, videoId, cid, language };
         const cacheKey = buildWhisperCacheKey(cacheKeyParams);
 
-        if (!params.ignoreCache) {
-            const existing = this.inFlight.get(cacheKey);
-            if (existing && !existing.cancelled) {
-                return existing.promise;
-            }
-        }
-
-        const runGeneration = this.generation;
-        const runCacheEpoch = this.cacheEpoch;
-
-        const run: InFlightWhisperRun = {
-            videoId,
-            generation: runGeneration,
-            cancelled: false,
-            promise: Promise.resolve({ ok: false, code: "cancelled", message: "Uninitialized" }),
-        };
-
-        const promise = (async (): Promise<WhisperTranscribeResult> => {
-            if (!params.ignoreCache) {
-                const cached = await this.deps.resultCache.get(cacheKeyParams);
-                if (
-                    cached &&
-                    !run.cancelled &&
-                    runGeneration === this.generation &&
-                    runCacheEpoch === this.cacheEpoch
-                ) {
-                    return {
-                        ok: true,
-                        cues: cached.cues,
-                        modelId,
-                        device: "wasm",
-                        loadMs: 0,
-                        inferMs: 0,
-                        audioSec: cached.audioSec ?? 0,
-                        rtf: 0,
-                        cached: true,
-                    };
+        return this.runs.execute({
+            key: cacheKey,
+            groupKey: videoId,
+            ignoreCache: params.ignoreCache,
+            tabId: params.tabId,
+            run: async (ctx) => {
+                if (!params.ignoreCache) {
+                    const cached = await this.deps.resultCache.get(cacheKeyParams);
+                    if (cached && !ctx.isCancelled() && ctx.isCacheEpochCurrent()) {
+                        return {
+                            ok: true,
+                            cues: cached.cues,
+                            modelId,
+                            device: cached.device ?? "wasm",
+                            loadMs: 0,
+                            inferMs: 0,
+                            audioSec: cached.audioSec ?? 0,
+                            rtf: 0,
+                            cached: true,
+                        };
+                    }
                 }
-            }
 
-            if (run.cancelled || runGeneration !== this.generation) {
-                return { ok: false, code: "cancelled", message: "Whisper transcription cancelled." };
-            }
+                if (ctx.isCancelled()) {
+                    return { ok: false, code: "cancelled", message: "Whisper transcription cancelled." };
+                }
 
-            const hasAudioInput =
-                (Array.isArray(params.audioUrls) && params.audioUrls.length > 0) ||
-                (typeof params.audioBase64 === "string" && params.audioBase64.length > 0);
-            if (!hasAudioInput) {
-                return { ok: false, code: "audio-fetch-failed", message: "No audio stream URLs captured." };
-            }
+                const hasAudioInput =
+                    (Array.isArray(params.audioUrls) && params.audioUrls.length > 0) ||
+                    (typeof params.audioBase64 === "string" && params.audioBase64.length > 0);
+                if (!hasAudioInput) {
+                    return { ok: false, code: "audio-fetch-failed", message: "No audio stream URLs captured." };
+                }
 
-            const result = await this.deps.runTranscribe({
-                audioUrls: params.audioUrls,
-                audioBase64: params.audioBase64,
-                modelId,
-                devicePreference: params.devicePreference,
-                language,
-                maxNewTokens: params.maxNewTokens,
-                chunkLengthSec: params.chunkLengthSec,
-                strideLengthSec: params.strideLengthSec,
-            });
+                const result = await this.deps.runTranscribe({
+                    audioUrls: params.audioUrls,
+                    audioBase64: params.audioBase64,
+                    modelId,
+                    devicePreference: params.devicePreference,
+                    language,
+                    maxNewTokens: params.maxNewTokens,
+                    chunkLengthSec: params.chunkLengthSec,
+                    strideLengthSec: params.strideLengthSec,
+                    onProgress: ({ done, total }) => {
+                        if (!this.deps.publishProgress) return;
+                        ctx.emitProgress((tabId) => {
+                            this.deps.publishProgress!(tabId, { videoId, cid, done, total });
+                        });
+                    },
+                });
 
-            if (run.cancelled || runGeneration !== this.generation) {
-                return { ok: false, code: "cancelled", message: "Whisper transcription superseded." };
-            }
+                if (ctx.isCancelled()) {
+                    return { ok: false, code: "cancelled", message: "Whisper transcription superseded." };
+                }
 
-            if (result.ok && runCacheEpoch === this.cacheEpoch) {
-                await this.deps.resultCache.set(cacheKeyParams, result.cues, result.audioSec);
-            }
-            return result;
-        })();
-
-        (run as { promise: Promise<WhisperTranscribeResult> }).promise = promise;
-
-        if (!params.ignoreCache) {
-            this.inFlight.set(cacheKey, run);
-        }
-
-        try {
-            return await promise;
-        } finally {
-            if (this.inFlight.get(cacheKey) === run) {
-                this.inFlight.delete(cacheKey);
-            }
-        }
+                if (result.ok && ctx.isCacheEpochCurrent()) {
+                    await this.deps.resultCache.set(cacheKeyParams, result.cues, result.audioSec, result.device);
+                }
+                return result;
+            },
+        });
     }
 
-    cancelVideo(videoId: string): void {
-        if (!videoId) return;
-        for (const [key, run] of this.inFlight.entries()) {
-            if (run.videoId === videoId) {
-                run.cancelled = true;
-                this.inFlight.delete(key);
-            }
-        }
+    cancelVideo(videoId: string, tabId?: number): void {
+        this.runs.cancelGroup(videoId, tabId);
     }
 
     async onCacheCleared(): Promise<void> {
-        this.cacheEpoch += 1;
-        this.inFlight.clear();
+        this.runs.advanceCacheEpoch();
         await this.deps.resultCache.clear();
     }
 
     async invalidate(): Promise<void> {
-        this.generation += 1;
-        this.cacheEpoch += 1;
-        for (const run of this.inFlight.values()) {
-            run.cancelled = true;
-        }
-        this.inFlight.clear();
+        this.runs.invalidateAll();
         await Promise.all([this.deps.resultCache.clear(), this.deps.disposeEngine()]);
     }
 }

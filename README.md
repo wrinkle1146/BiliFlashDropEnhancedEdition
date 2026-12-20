@@ -8,7 +8,7 @@
 
   <p>
     <strong>恰饭？桌子都给你掀了 (/= _ =)/~┴┴</strong><br />
-    在 BiliFlashDrop 社区众包精准空降的基础上，内置纯本地浏览器端侧 AI 字幕恰饭检测——即使新视频、冷门视频尚无社区标注，也能离线识别并自动跳过推广片段。
+    在 BiliFlashDrop 社区众包精准空降的基础上，内置纯本地浏览器端侧 AI 字幕恰饭检测、无字幕 Whisper 语音转写兜底与可选的抖音网页版支持——即使新视频、冷门视频或无字幕视频尚无社区标注，也能离线识别并自动跳过推广片段。
   </p>
 
   <p>
@@ -39,7 +39,7 @@
 
 **BiliFlashDropEnhancedEdition** 是基于开源社区项目 [BiliFlashDrop（BilibiliSponsorBlock/plugin）](https://github.com/BilibiliSponsorBlock/plugin) 独立维护的增强分支（追溯上游 [SponsorBlock](https://github.com/ajayyy/SponsorBlock)）。
 
-在完整保留上游众包空降、规则引擎、搬运视频联动与 WebDAV 云备份等特性的同时，本分支新增了**纯端侧、离线可用的 B 站字幕恰饭片段检测**功能（基于自微调 [`mmBERT-small`](https://huggingface.co/wrinkle1146/BSB-Subtitle-Sponsor-Detector) ONNX 模型）：字幕解析与神经网络推理**全部在你的本地浏览器完成**，不依赖云端推理接口。
+在完整保留上游众包空降、规则引擎、搬运视频联动与 WebDAV 云备份等特性的同时，本分支新增了**纯端侧、离线可用的恰饭片段检测**功能（基于自微调 [`mmBERT-small`](https://huggingface.co/wrinkle1146/BSB-Subtitle-Sponsor-Detector) ONNX 模型），并支持在 B 站无字幕时通过本地 **Whisper 语音转写**兜底，以及可选启用**抖音网页版**端侧恰饭跳过：字幕解析、音频解码与神经网络推理**全部在你的本地浏览器完成**，不依赖云端推理接口。
 
 > [!TIP]
 > **立即体验**：
@@ -63,6 +63,25 @@
 
 > 详细架构与实测数据请参阅 [docs/local-ai-sponsor-detection.md](docs/local-ai-sponsor-detection.md)。
 
+### Whisper 端侧语音转写与抖音支持（增强版特性）
+
+- **字幕优先，Whisper 兜底**：B 站按「人工 CC → AI 字幕 → Whisper」顺序获取文本；抖音网页版无字幕 API，直接走本地 Whisper → mmBERT 检测，且**不查询 SponsorBlock 服务端**。
+- **4 档 Whisper ONNX 模型自选**（剔除较慢且 WASM 易 OOM 的 `medium`）：
+  - `tiny`（WASM ~41 MB / WebGPU ~103 MB）：极速保底，中文易出现重复识别。
+  - `base`（默认，WASM ~77 MB / WebGPU ~165 MB）：体积与速度均衡。
+  - `small`（WASM ~249 MB / WebGPU ~410 MB）：中文识别质量与速度的推荐甜点。
+  - `large-v3-turbo`（仅 WebGPU ~1.6 GB）：质量最高；无 WebGPU 时自动降级到 `small`。
+  - 支持 `HF-Mirror` / `Hugging Face` 自动回退、`ModelScope`（需手动填写映射仓库）与自定义镜像下载，也支持本地目录 / 散文件离线导入。
+- **纯音频流本地解码**：直接抓取纯音频流 URL（B 站 `playinfo`/`playurl`，抖音 `aweme/detail` `fallback_url`），在浏览器内解码并重采样至 16 kHz 单声道后分块转写；支持宿主拉流受阻时的页面侧回退（带 30s 超时与 32 MiB 体积保护）。
+- **克制的触发与缓存优先策略**（均默认关闭，按需开启）：
+  - **B 站长视频确认**：无字幕视频默认阈值 **10 分钟**（可配置：`0` 始终自动，`-1` 始终确认），超时长先弹确认条提示预计耗时。
+  - **抖音播放停留触发**：仅在累计实际播放满足条件（默认播放 ≥ 8s、视频 ≥ 20s、已播 ≥ 10%）后才触发转写，避免快划浪费算力。
+  - **动态权限注入**：启用抖音支持时才通过运行时 API 动态申请 `douyin.com` 权限并注册脚本与样式，不侵入扩展默认权限清单。
+  - **缓存命中免静默**：Whisper 转写结果（默认 TTL 7 天，可配置或手动清除）与 mmBERT 检测结果分别缓存；命中有效 Whisper 缓存（及对应的精确 mmBERT 检测缓存）时直接跳过停留等待或确认条并立即显示。
+- **统一跳过体验**：抖音网页版进度条注入与跳过提示完全复用 B 站同款 `[AI]` 跳过卡片（`StackNoticeComponent` + `SkipNoticeStack` + `content.css`），支持 `Shift+Click` 快跳、取消跳过、忽略片段及快捷键提示。
+
+> 选型原因与落地细节请参阅 [docs/whisper-douyin-design.md](docs/whisper-douyin-design.md)。
+
 ### 继承自上游 BiliFlashDrop 的基础能力
 
 - **多类型片段自动处理**：支持跳过赞助广告（恰饭）、开场/结尾动画、一键三连提醒等片段，或直接空降到高能时刻。
@@ -77,13 +96,13 @@
 > [!NOTE]
 > 本分支由个人独立维护，原版上游扩展商店（Chrome Web Store / Edge Add-ons / AMO）不包含端侧 AI 增强能力；请通过本仓库 [GitHub Releases](https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition/releases)（若有发布资产）或下方[源码构建](#从源码构建与测试)加载安装。
 
-| 浏览器 | 基础空降支持 | 端侧 AI 支持状态 | 安装与加载方式 |
+| 浏览器 | 基础空降支持 | 端侧 AI / Whisper 状态 | 安装与加载方式 |
 | --- | --- | --- | --- |
-| **Chrome / Chromium 系** | 113+ | **WebGPU + 多线程 WASM SIMD**（`offscreen` + COOP/COEP） | 从 Release 或源码构建解压加载（`dist/`） |
-| **Microsoft Edge** | 113+ | **WebGPU + 多线程 WASM SIMD**（`offscreen` + COOP/COEP） | 从 Release 或源码构建解压加载（`dist/`） |
-| **Firefox（桌面端）** | 140+ | **仅 WebGPU**（需 162+，禁用慢速单线程 WASM） | 从源码构建加载临时/自签扩展包 |
+| **Chrome / Chromium 系** | 113+ | **WebGPU + 多线程 WASM SIMD**（`offscreen` + COOP/COEP，支持端口保活） | 从 Release 或源码构建解压加载（`dist/`） |
+| **Microsoft Edge** | 113+ | **WebGPU + 多线程 WASM SIMD**（`offscreen` + COOP/COEP，支持端口保活） | 从 Release 或源码构建解压加载（`dist/`） |
+| **Firefox（桌面端）** | 140+ | **仅 WebGPU**（需 162+，禁用慢速单线程 WASM；无 WebGPU 时 Whisper 与抖音不可用） | 从源码构建加载临时/自签扩展包 |
 | **Firefox Android** | 142+ | 不支持（自动禁用 WASM 门控，不阻塞基础功能） | 使用 `npm run build:firefox` 构建通过 `web-ext` 调试加载 |
-| **Safari（macOS，实验性）** | macOS | **仅 WebGPU**（Safari 27.2+，禁用 WASM） | 从 Release 下载 `Safari-macOS-universal.dmg` 或 `npm run build:safari:app` 构建 |
+| **Safari（macOS，实验性）** | macOS | **仅 WebGPU**（Safari 27.2+，禁用 WASM；抖音动态 `MAIN` 注册依赖浏览器支持） | 从 Release 下载 `Safari-macOS-universal.dmg` 或 `npm run build:safari:app` 构建 |
 
 <details>
 <summary><strong>Chrome / Edge 手动加载扩展步骤</strong></summary>
@@ -134,7 +153,7 @@ npx jest
 ## API 与隐私说明
 
 - **社区服务端与隐私**：众包片段查询/提交、节点配置（`servers.v4.json`）及隐私政策沿用上游 [BilibiliSponsorBlock/server](https://github.com/BilibiliSponsorBlock/server/tree/master/doc) 规范。
-- **端侧 AI 数据流**：模型权重仅在用户主动点击下载时从你选择的镜像站（`hf-mirror.com` / `huggingface.co` / 自定义镜像）拉取至本地 Cache Storage，推理在本地浏览器完成，**不会发送视频字幕、观看历史或 AI 检测结果到任何服务端**。
+- **端侧 AI 数据流**：模型权重仅在用户主动点击下载时从你选择的镜像站（`hf-mirror.com` / `huggingface.co` / `modelscope.cn` / 自定义镜像）拉取至本地 Cache Storage；音频流解码、Whisper 转写与 mmBERT 推理全部在本地浏览器完成，**不会上传视频音频、字幕、观看历史或 AI 检测结果到任何服务端**。抖音网页版不会向 SponsorBlock 服务器发起任何查询请求。
 
 ## 问题反馈
 
@@ -148,7 +167,7 @@ npx jest
 
 - 感谢 [BilibiliSponsorBlock/plugin（BiliFlashDrop）](https://github.com/BilibiliSponsorBlock/plugin) 及社区维护者提供上游扩展架构与众包生态。
 - 感谢 [ajayyy](https://github.com/ajayyy) 创造并开源了 [SponsorBlock](https://github.com/ajayyy/SponsorBlock)。
-- 感谢 [ONNX Runtime Web](https://onnxruntime.ai/)、[@huggingface/transformers](https://huggingface.co/docs/transformers.js) 与 [`jhu-clsp/mmBERT-small`](https://huggingface.co/jhu-clsp/mmBERT-small) 开源生态支持端侧推理。
+- 感谢 [ONNX Runtime Web](https://onnxruntime.ai/)、[@huggingface/transformers](https://huggingface.co/docs/transformers.js)、[`jhu-clsp/mmBERT-small`](https://huggingface.co/jhu-clsp/mmBERT-small) 与 [Whisper（`onnx-community`）](https://huggingface.co/onnx-community/whisper-base) 开源生态支持端侧推理与语音转写。
 
 > [!NOTE]
 > 本仓库为独立维护的增强分支（**BiliFlashDropEnhancedEdition**）；与上游停更项目、各商业域名或捐赠渠道均无关联。

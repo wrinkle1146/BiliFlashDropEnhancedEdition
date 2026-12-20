@@ -1,3 +1,4 @@
+import { KeyedRunCoordinator } from "./runCoordinator";
 import {
     LOCAL_AI_MODEL_VERSION,
     LocalAiDetectResult,
@@ -56,10 +57,13 @@ export interface LocalAiDetectCoordinatorDeps {
     publishProgress: (tabId: number, payload: LocalAiProgressPayload) => void;
 }
 
-interface InFlightRun {
-    readonly promise: Promise<LocalAiDetectResult>;
-    readonly generation: number;
-    readonly tabRefCounts: Map<number, number>;
+export interface LocalAiCacheLookupParams {
+    repo: string;
+    videoID: string;
+    cid: string;
+    sensitivity: LocalAiSensitivity;
+    windowOverlap: LocalAiWindowOverlap;
+    preferredVariant: ModelVariant | "auto";
 }
 
 export function quickSubtitleFingerprint(cues: readonly SubtitleCue[]): string {
@@ -74,15 +78,9 @@ export function quickSubtitleFingerprint(cues: readonly SubtitleCue[]): string {
     return `${cues.length}_${(hash >>> 0).toString(16)}`;
 }
 
-export function buildLocalAiDetectCacheKey(params: {
-    repo: string;
-    videoID: string;
-    cid: string;
-    sensitivity: LocalAiSensitivity;
-    windowOverlap: LocalAiWindowOverlap;
-    preferredVariant: ModelVariant | "auto";
-    cues: readonly SubtitleCue[];
-}): string {
+export function buildLocalAiDetectCacheKey(
+    params: LocalAiCacheLookupParams & { cues: readonly SubtitleCue[] }
+): string {
     // Exclude `devicePreference` from the cache key because WebGPU vs WASM produce equivalent
     // detections for the same weights, while keeping `preferredVariant` and `windowOverlap` since
     // quantization levels and window overlap directly alter boundary probabilities.
@@ -99,16 +97,24 @@ export function buildLocalAiDetectCacheKey(params: {
 }
 
 /**
- * Coordinates background local-AI detection requests: deduplicates concurrent runs by cache key,
- * routes progress notifications to subscribed tabs with per-run isolation, and guards cache writes
- * against concurrent invalidation or cache clears.
+ * Coordinates background local-AI detection requests via `KeyedRunCoordinator`.
  */
 export class LocalAiDetectCoordinator {
-    private readonly inFlight = new Map<string, InFlightRun>();
-    private generation = 0;
-    private cacheEpoch = 0;
+    private readonly runs = new KeyedRunCoordinator<LocalAiDetectResult>();
 
     constructor(private readonly deps: LocalAiDetectCoordinatorDeps) {}
+
+    /**
+     * Exact cache lookup keyed by the full detection key (including cue fingerprint).
+     */
+    async lookupCachedByCues(
+        params: LocalAiCacheLookupParams & { cues: readonly SubtitleCue[] }
+    ): Promise<LocalAiDetectSuccess | undefined> {
+        if (!params.cues.length) return undefined;
+        const cacheKey = buildLocalAiDetectCacheKey(params);
+        const cached = await this.deps.resultCache.get(cacheKey, true);
+        return cached ? { ...cached, cached: true } : undefined;
+    }
 
     async detect(params: LocalAiDetectRequestParams): Promise<LocalAiDetectResult> {
         if (!params.cues.length) {
@@ -117,35 +123,57 @@ export class LocalAiDetectCoordinator {
 
         const cacheKey = buildLocalAiDetectCacheKey(params);
 
-        if (!params.ignoreCache) {
-            const existing = this.inFlight.get(cacheKey);
-            if (existing) {
-                return this.awaitRun(existing, params.tabId);
-            }
-        }
+        return this.runs.execute({
+            key: cacheKey,
+            groupKey: params.videoID,
+            ignoreCache: params.ignoreCache,
+            tabId: params.tabId,
+            run: async (ctx) => {
+                if (!params.ignoreCache) {
+                    const cached = await this.deps.resultCache.get(cacheKey, true);
+                    if (cached && ctx.isGenerationCurrent() && ctx.isCacheEpochCurrent()) {
+                        return { ...cached, cached: true };
+                    }
+                }
 
-        const run = this.createRun(cacheKey, params);
-        if (params.ignoreCache) {
-            return this.awaitRun(run, params.tabId);
-        }
+                if (ctx.isCancelled()) {
+                    return { ok: false, code: "cancelled", message: "Local AI detection invalidated." };
+                }
 
-        this.inFlight.set(cacheKey, run);
-        try {
-            return await this.awaitRun(run, params.tabId);
-        } finally {
-            if (this.inFlight.get(cacheKey) === run) {
-                this.inFlight.delete(cacheKey);
-            }
-        }
+                const result = await this.deps.runDetect({
+                    cues: params.cues,
+                    sensitivity: params.sensitivity,
+                    windowOverlap: params.windowOverlap,
+                    devicePreference: params.devicePreference,
+                    preferredVariant: params.preferredVariant,
+                    repo: params.repo,
+                    cacheKey,
+                    resetJob: params.ignoreCache && !params.isAutoResume,
+                    onProgress: ({ done, total }) => {
+                        ctx.emitProgress((tabId) => {
+                            this.deps.publishProgress(tabId, {
+                                videoID: params.videoID,
+                                cid: params.cid,
+                                done,
+                                total,
+                            });
+                        });
+                    },
+                });
+
+                if (result.ok && ctx.isGenerationCurrent() && ctx.isCacheEpochCurrent()) {
+                    await this.deps.resultCache.set(cacheKey, result);
+                }
+                return result;
+            },
+        });
     }
 
     /**
      * Invalidate all in-flight runs, clear persisted caches/jobs, and dispose the AI host.
      */
     async invalidate(): Promise<void> {
-        this.generation += 1;
-        this.cacheEpoch += 1;
-        this.inFlight.clear();
+        this.runs.invalidateAll();
         await Promise.all([
             this.deps.resultCache.clear(),
             this.deps.clearJobs(),
@@ -159,96 +187,10 @@ export class LocalAiDetectCoordinator {
      * and clear persisted local-AI result/job storage without disposing the engine.
      */
     async onCacheCleared(): Promise<void> {
-        this.cacheEpoch += 1;
-        this.inFlight.clear();
+        this.runs.advanceCacheEpoch();
         await Promise.all([
             this.deps.resultCache.clear(),
             this.deps.clearJobs(),
         ]);
-    }
-
-    private createRun(cacheKey: string, params: LocalAiDetectRequestParams): InFlightRun {
-        const tabRefCounts = new Map<number, number>();
-        const runGeneration = this.generation;
-        const runCacheEpoch = this.cacheEpoch;
-
-        const promise = (async (): Promise<LocalAiDetectResult> => {
-            if (!params.ignoreCache) {
-                const cached = await this.deps.resultCache.get(cacheKey, true);
-                if (cached && runGeneration === this.generation && runCacheEpoch === this.cacheEpoch) {
-                    return { ...cached, cached: true };
-                }
-            }
-
-            if (runGeneration !== this.generation) {
-                return { ok: false, code: "cancelled", message: "Local AI detection invalidated." };
-            }
-
-            const result = await this.deps.runDetect({
-                cues: params.cues,
-                sensitivity: params.sensitivity,
-                windowOverlap: params.windowOverlap,
-                devicePreference: params.devicePreference,
-                preferredVariant: params.preferredVariant,
-                repo: params.repo,
-                cacheKey,
-                resetJob: params.ignoreCache && !params.isAutoResume,
-                onProgress: ({ done, total }) => {
-                    if (runGeneration !== this.generation) return;
-                    this.notifyTabs(tabRefCounts, {
-                        videoID: params.videoID,
-                        cid: params.cid,
-                        done,
-                        total,
-                    });
-                },
-            });
-
-            if (result.ok && runGeneration === this.generation && runCacheEpoch === this.cacheEpoch) {
-                await this.deps.resultCache.set(cacheKey, result);
-            }
-            return result;
-        })();
-
-        return {
-            promise,
-            generation: runGeneration,
-            tabRefCounts,
-        };
-    }
-
-    private async awaitRun(run: InFlightRun, tabId: number | undefined): Promise<LocalAiDetectResult> {
-        this.subscribeTab(run.tabRefCounts, tabId);
-        try {
-            return await run.promise;
-        } finally {
-            this.unsubscribeTab(run.tabRefCounts, tabId);
-        }
-    }
-
-    private subscribeTab(tabRefCounts: Map<number, number>, tabId: number | undefined): void {
-        if (typeof tabId !== "number") return;
-        tabRefCounts.set(tabId, (tabRefCounts.get(tabId) ?? 0) + 1);
-    }
-
-    private unsubscribeTab(tabRefCounts: Map<number, number>, tabId: number | undefined): void {
-        if (typeof tabId !== "number") return;
-        const count = tabRefCounts.get(tabId);
-        if (count === undefined) return;
-        if (count <= 1) {
-            tabRefCounts.delete(tabId);
-        } else {
-            tabRefCounts.set(tabId, count - 1);
-        }
-    }
-
-    private notifyTabs(tabRefCounts: Map<number, number>, payload: LocalAiProgressPayload): void {
-        for (const tabId of tabRefCounts.keys()) {
-            try {
-                this.deps.publishProgress(tabId, payload);
-            } catch {
-                // Ignore tab messaging errors if tab navigated away.
-            }
-        }
     }
 }

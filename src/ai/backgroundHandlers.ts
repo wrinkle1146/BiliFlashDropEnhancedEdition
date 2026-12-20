@@ -26,16 +26,20 @@ import {
 } from "./whisper/cache";
 import { syncDouyinContentScripts } from "./whisper/douyinScripting";
 import { WhisperTranscribeCoordinator } from "./whisper/handler";
+import { DEFAULT_WHISPER_LANGUAGE } from "./whisper/types";
 import { normalizeWhisperModelId } from "./whisper/models";
 
 const HOUR_MS = 60 * 60 * 1000;
 const LOCAL_AI_RESULT_CACHE_KEY = "local_ai_results";
+const LOCAL_AI_RESULT_CACHE_TTL_MS = 24 * HOUR_MS;
+const LOCAL_AI_RESULT_CACHE_MAX_ENTRIES = 500;
+const LOCAL_AI_RESULT_CACHE_MAX_SIZE_BYTES = 256 * 1024;
 
 const rawLocalAiResultCache = new PersistentTTLCache<string, LocalAiDetectSuccess>(
     LOCAL_AI_RESULT_CACHE_KEY,
-    24 * HOUR_MS,
-    500,
-    256 * 1024
+    LOCAL_AI_RESULT_CACHE_TTL_MS,
+    LOCAL_AI_RESULT_CACHE_MAX_ENTRIES,
+    LOCAL_AI_RESULT_CACHE_MAX_SIZE_BYTES
 );
 export const localAiResultCache = new ConfigAwareCacheWrapper(rawLocalAiResultCache);
 
@@ -79,12 +83,35 @@ const whisperCoordinator = new WhisperTranscribeCoordinator({
     runTranscribe: (params) => localAiEngine.transcribe(params),
     resultCache: whisperResultCache,
     disposeEngine: () => localAiEngine.disposeAndClose(),
+    publishProgress: (tabId, payload) => {
+        if (typeof chrome.tabs?.sendMessage !== "function") return;
+        chrome.tabs.sendMessage(
+            tabId,
+            {
+                message: "whisperProgress",
+                videoId: payload.videoId,
+                cid: payload.cid,
+                done: payload.done,
+                total: payload.total,
+            },
+            () => {
+                void chrome.runtime?.lastError;
+            }
+        );
+    },
 });
 
-// Keep dynamically registered Douyin content scripts aligned with persisted config on SW startup.
-if (typeof Config?.isReady === "function" && typeof chrome !== "undefined" && (chrome as unknown as { scripting?: unknown }).scripting) {
-    Config.configSyncListeners.push(() => {
-        void syncDouyinContentScripts(Boolean(Config.config.douyinEnabled));
+// Keep dynamically registered Douyin content scripts aligned with persisted config on SW startup & changes.
+if (typeof Config?.ready?.then === "function" && typeof chrome !== "undefined" && (chrome as unknown as { scripting?: unknown }).scripting) {
+    void Config.ready.then(() => {
+        if (Config.config?.douyinEnabled) {
+            void syncDouyinContentScripts(true);
+        }
+    });
+    Config.configSyncListeners.push((changes) => {
+        if ("douyinEnabled" in changes) {
+            void syncDouyinContentScripts(Boolean(Config.config?.douyinEnabled));
+        }
     });
 }
 
@@ -127,6 +154,53 @@ export function handleLocalAiMessage(
     callback: (response: unknown) => void
 ): boolean | undefined {
     switch (request.message) {
+        case "localAiCheckCache": {
+            const videoID = String(request.videoID || "");
+            const cid = String(request.cid || "");
+            const whisperVideoId = String(request.whisperVideoId || request.videoId || videoID);
+            const checkWhisper = request.checkWhisper !== false;
+            const inferenceOpts = resolveInferenceOptions(request);
+            const whisperModelId = normalizeWhisperModelId(request.whisperModelId ?? Config.config.whisperModelId);
+            const whisperLanguage = String(request.whisperLanguage || Config.config.whisperLanguage || DEFAULT_WHISPER_LANGUAGE);
+
+            (async () => {
+                if (!checkWhisper || !whisperVideoId) {
+                    return { detect: null, whisper: null };
+                }
+                const whisper = await whisperCoordinator.lookupCached({
+                    videoId: whisperVideoId,
+                    cid: cid || whisperVideoId,
+                    modelId: whisperModelId,
+                    language: whisperLanguage,
+                });
+                if (!whisper) {
+                    return { detect: null, whisper: null };
+                }
+                const detect = videoID
+                    ? await localAiDetectCoordinator.lookupCachedByCues({
+                        repo: inferenceOpts.repo,
+                        videoID,
+                        cid,
+                        sensitivity: inferenceOpts.sensitivity,
+                        windowOverlap: inferenceOpts.windowOverlap,
+                        preferredVariant: inferenceOpts.preferredVariant,
+                        cues: whisper.cues,
+                    })
+                    : undefined;
+                return {
+                    detect: detect ?? null,
+                    whisper: {
+                        cues: whisper.cues,
+                        modelId: whisper.modelId,
+                        audioSec: whisper.audioSec,
+                    },
+                };
+            })()
+                .then(callback)
+                .catch(() => callback({ detect: null, whisper: null }));
+            return true;
+        }
+
         case "localAiDetect":
             return respondTrackedLocalAi(
                 callback,
@@ -203,17 +277,21 @@ export function handleLocalAiMessage(
                         devicePreference: (request.devicePreference ||
                             Config.config.whisperDevicePreference ||
                             "auto") as LocalAiDevicePreference,
-                        language: String(request.language || Config.config.whisperLanguage || "zh"),
+                        language: String(request.language || Config.config.whisperLanguage || DEFAULT_WHISPER_LANGUAGE),
                         ignoreCache: Boolean(request.ignoreCache),
                         maxNewTokens: typeof request.maxNewTokens === "number" ? request.maxNewTokens : undefined,
                         chunkLengthSec: typeof request.chunkLengthSec === "number" ? request.chunkLengthSec : undefined,
                         strideLengthSec: typeof request.strideLengthSec === "number" ? request.strideLengthSec : undefined,
+                        tabId: sender?.tab?.id,
                     }),
                 (message) => ({ ok: false, code: "worker-error", message })
             );
 
         case "whisperCancel":
-            whisperCoordinator.cancelVideo(String(request.videoId || request.awemeId || ""));
+            whisperCoordinator.cancelVideo(
+                String(request.videoId || request.awemeId || ""),
+                sender?.tab?.id
+            );
             callback({ ok: true });
             return false;
 

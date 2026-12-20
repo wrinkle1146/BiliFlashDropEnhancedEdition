@@ -1,6 +1,7 @@
 import * as React from "react";
 import ExtensionUpdate from "../components/ExtensionUpdate";
 import type { LocalAiVideoState } from "../ai/types";
+import { tLocalAi } from "../ai/i18n";
 import Config from "../config";
 import { StorageChangesObject } from "../config/config";
 import { getEffectiveServers } from "../config/serverPreferences";
@@ -8,6 +9,7 @@ import { IsChannelWhitelistedResponse, IsInfoFoundMessageResponse, Message, Page
 import { setMessageNotice } from "../render/MessageNotice";
 import { NewVideoID, PortVideo, SponsorTime } from "../types";
 import { waitFor } from "../utils/index";
+import { isDouyinVideoId } from "../utils/videoIdUtils";
 import ControlMenu from "./ControlMenu";
 import PopupFooter from "./PopupFooter";
 import { MessageHandler } from "./PopupMessageHandler";
@@ -123,6 +125,7 @@ function app() {
 
     // For loading video info from the page
     let loadRetryCount = 0;
+    let currentVideoID: NewVideoID | null = null;
     function onTabs(tabs, updating: boolean): void {
         messageHandler.sendMessage(tabs[0].id, { message: "getVideoID" }, function (result) {
             if (result !== undefined && result.videoID) {
@@ -166,11 +169,22 @@ function app() {
             return;
         }
 
-        // show control menus
-        submitBoxRef.current?.showSubmitBox();
-        controlMenuRef.current.setState({ hasVideo: true });
+        const isDouyin = isDouyinVideoId(currentVideoID);
+        // show control menus (Douyin is local-AI-only: hide server submit box and channel whitelist)
+        if (isDouyin) {
+            submitBoxRef.current?.hideSubmitBox();
+            controlMenuRef.current.setState({ hasVideo: false });
+        } else {
+            submitBoxRef.current?.showSubmitBox();
+            controlMenuRef.current.setState({ hasVideo: true });
+        }
 
         displayDownloadedSponsorTimes(request.sponsorTimes ?? [], request.time, request.localAiState);
+        if (isDouyin) {
+            portVideoRef.current?.displayNoVideo();
+            videoInfoRef.current.displayVideoWithMessage(tLocalAi("douyinPopupStatus"));
+            return;
+        }
         displayPortVideo(request.portVideo);
         if (request.found) {
             videoInfoRef.current.displayVideoWithMessage();
@@ -215,6 +229,7 @@ function app() {
     }
 
     function setCurrentVideoID(videoID: NewVideoID) {
+        currentVideoID = videoID;
         submitBoxRef.current?.setState({ currentVideoID: videoID });
     }
 

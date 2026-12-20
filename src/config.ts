@@ -43,6 +43,7 @@ import {
     ModelVariant,
     WhisperModelId,
 } from "./ai/types";
+import type { WhisperModelHost } from "./ai/urls";
 
 export interface Permission {
     canSubmit: boolean;
@@ -91,9 +92,11 @@ interface SBConfig {
     whisperEnabled: boolean;
     whisperModelId: WhisperModelId;
     whisperDevicePreference: LocalAiDevicePreference;
+    whisperModelHost: WhisperModelHost;
+    whisperModelScopeRepo: string;
+    whisperCustomMirrorUrl: string;
     whisperLanguage: string;
     whisperCacheTTLHours: number;
-    whisperCacheMaxEntries: number;
     douyinEnabled: boolean;
     douyinTriggerDelaySec: number;
     douyinMinVideoDurationSec: number;
@@ -502,9 +505,11 @@ const syncDefaults = {
     whisperEnabled: false,
     whisperModelId: "onnx-community/whisper-base" as WhisperModelId,
     whisperDevicePreference: "auto" as LocalAiDevicePreference,
+    whisperModelHost: "auto" as WhisperModelHost,
+    whisperModelScopeRepo: "",
+    whisperCustomMirrorUrl: "",
     whisperLanguage: "zh",
     whisperCacheTTLHours: 168,
-    whisperCacheMaxEntries: 50,
     douyinEnabled: false,
     douyinTriggerDelaySec: 8,
     douyinMinVideoDurationSec: 20,
