@@ -4261,5 +4261,137 @@
     },
     "localAi_updateModelBtn": {
         "message": "Update $1"
+    },
+    "localAi_statusTranscribing": {
+        "message": "Local AI: Transcribing audio with Whisper…"
+    },
+    "localAi_statusWaitingConfirm": {
+        "message": "Local AI: Waiting for long-video confirmation"
+    },
+    "localAi_whisperCachedTag": {
+        "message": "Whisper cached"
+    },
+    "localAi_whisperSectionTitle": {
+        "message": "Whisper On-Device Speech Transcription (Fallback)"
+    },
+    "localAi_whisperSectionDesc": {
+        "message": "Platform subtitles are always preferred; Whisper runs locally only when no subtitles are available."
+    },
+    "localAi_whisperModelLabel": {
+        "message": "Whisper Model Size"
+    },
+    "localAi_whisperDeviceLabel": {
+        "message": "Transcription Device"
+    },
+    "localAi_whisperLanguageLabel": {
+        "message": "Language"
+    },
+    "localAi_whisperLangZh": {
+        "message": "Chinese (zh)"
+    },
+    "localAi_whisperLangEn": {
+        "message": "English (en)"
+    },
+    "localAi_whisperLangJa": {
+        "message": "Japanese (ja)"
+    },
+    "localAi_whisperCacheTtlLabel": {
+        "message": "Transcript Cache Retention"
+    },
+    "localAi_whisperCacheTtl1d": {
+        "message": "1 day"
+    },
+    "localAi_whisperCacheTtl7d": {
+        "message": "7 days (default)"
+    },
+    "localAi_whisperCacheTtl30d": {
+        "message": "30 days"
+    },
+    "localAi_whisperCacheTtlForever": {
+        "message": "Never expire"
+    },
+    "localAi_whisperBiliThresholdLabel": {
+        "message": "Bilibili Long-Video Confirmation Threshold (minutes)"
+    },
+    "localAi_whisperBiliThresholdHint": {
+        "message": "Default 10 min: ask before transcribing longer videos; 0 = always auto-transcribe, -1 = always confirm."
+    },
+    "localAi_whisperDownloadBtn": {
+        "message": "Download $1 ($2)"
+    },
+    "localAi_whisperDeleteWeightsBtn": {
+        "message": "Delete Model Weights"
+    },
+    "localAi_whisperClearTranscriptCacheBtn": {
+        "message": "Clear Transcript Cache"
+    },
+    "localAi_whisperDownloadSuccess": {
+        "message": "Downloaded $1 ($2), $3"
+    },
+    "localAi_whisperWeightsCleared": {
+        "message": "Cleared cached weights for $1"
+    },
+    "localAi_whisperTranscriptCacheCleared": {
+        "message": "Cleared Whisper transcript cache"
+    },
+    "localAi_whisperDeviceUnsupported": {
+        "message": "Selected Whisper model is unsupported on this device backend"
+    },
+    "localAi_whisperTurboDowngradeHint": {
+        "message": "WebGPU unavailable; will automatically fall back to Whisper Small (WASM)"
+    },
+    "localAi_whisperDouyinTitle": {
+        "message": "Douyin Web Support & Trigger Policy"
+    },
+    "localAi_whisperDouyinDesc": {
+        "message": "Requests douyin.com access on enable; waits for active playback dwell before transcribing to avoid wasted work during rapid swiping."
+    },
+    "localAi_whisperDouyinDelayLabel": {
+        "message": "Playback Dwell Delay"
+    },
+    "localAi_whisperDouyinMinDurLabel": {
+        "message": "Minimum Video Duration"
+    },
+    "localAi_whisperDouyinMinRatioLabel": {
+        "message": "Minimum Played Ratio"
+    },
+    "localAi_whisperDefaultTag": {
+        "message": "default"
+    },
+    "localAi_whisperDouyinPermissionDenied": {
+        "message": "Permission for douyin.com was not granted"
+    },
+    "localAi_whisperDouyinSyncFailed": {
+        "message": "Failed to register Douyin scripts: $1"
+    },
+    "localAi_whisperDouyinEnabledMsg": {
+        "message": "Douyin Web support enabled. Reload Douyin tabs to apply."
+    },
+    "localAi_whisperDouyinDisabledMsg": {
+        "message": "Douyin Web support disabled"
+    },
+    "localAi_whisperLongVideoPrompt": {
+        "message": "No subtitles found (~$1 min). Local Whisper transcription takes ~$2. Start analysis?"
+    },
+    "localAi_whisperEtaSeconds": {
+        "message": "$1s"
+    },
+    "localAi_whisperEtaMinutes": {
+        "message": "$1 min"
+    },
+    "localAi_whisperConfirmStartBtn": {
+        "message": "Start Analysis"
+    },
+    "localAi_whisperConfirmDismissBtn": {
+        "message": "Ignore"
+    },
+    "localAi_douyinAutoSkipped": {
+        "message": "Local AI auto-skipped sponsor segment"
+    },
+    "localAi_douyinSponsorDetected": {
+        "message": "Local AI detected a sponsor segment"
+    },
+    "localAi_douyinSkipNowBtn": {
+        "message": "Skip Now"
     }
 }

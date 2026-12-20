@@ -10,7 +10,10 @@ import {
     DEFAULT_LOCAL_AI_REPO,
     LocalAiDetectResult,
     LocalAiVideoState,
+    SubtitleCue,
+    WhisperModelId,
 } from "../ai/types";
+import { removeWhisperConfirmBanner, tryBilibiliWhisperFallback } from "./whisperManager";
 import Config from "../config";
 import {
     ActionType,
@@ -39,6 +42,11 @@ const LOCAL_AI_RE_EVALUATE_KEYS = [
     "localAiWindowOverlap",
     "localAiDevicePreference",
     "localAiPreferredVariant",
+    "whisperEnabled",
+    "whisperModelId",
+    "whisperDevicePreference",
+    "whisperLanguage",
+    "bilibiliLongVideoThresholdSec",
 ] as const;
 
 function getVisibleServerSponsorSegments(segments: readonly SponsorTime[] | null | undefined): SponsorTime[] {
@@ -99,6 +107,7 @@ function setLocalAiState(next: LocalAiVideoState): void {
 
 export function resetLocalAiState(): void {
     runSeq += 1;
+    removeWhisperConfirmBanner();
     if (stopActiveKeepalive) {
         stopActiveKeepalive();
         stopActiveKeepalive = null;
@@ -327,6 +336,8 @@ export interface TriggerLocalAiOptions {
     ignoreCache?: boolean;
     /** Explicit manual re-detect from popup (`[AI 重测]`); bypasses `fallback` skip gate. */
     forceRedetect?: boolean;
+    /** Bypass Bilibili long-video Whisper confirmation banner (set after user clicks confirm). */
+    bypassWhisperConfirm?: boolean;
 }
 
 export async function triggerLocalAiDetection(options: TriggerLocalAiOptions): Promise<void> {
@@ -369,7 +380,73 @@ export async function triggerLocalAiDetection(options: TriggerLocalAiOptions): P
     const subOutcome = await fetchSubtitleCuesForVideo(bvId, String(effectiveCid));
     if (isStale()) return;
 
-    if (subOutcome.status !== "ok") {
+    let cues: SubtitleCue[];
+    let subtitleSource: "bili_cc" | "ai_zh" | "whisper";
+    let whisperCached = false;
+    let whisperModelId: WhisperModelId | undefined;
+
+    if (subOutcome.status === "ok") {
+        cues = subOutcome.cues;
+        subtitleSource = subOutcome.source;
+    } else if (subOutcome.status === "no-subtitle" && Config.config.whisperEnabled) {
+        const whisperOutcome = await tryBilibiliWhisperFallback({
+            bvid: bvId,
+            cid: String(effectiveCid),
+            ignoreCache: Boolean(options.ignoreCache),
+            bypassConfirm: Boolean(options.bypassWhisperConfirm || options.forceRedetect),
+            onTranscribing: (modelId) => {
+                if (isStale()) return;
+                setLocalAiState({
+                    status: "transcribing",
+                    subtitleSource: "whisper",
+                    whisperModelId: modelId,
+                });
+            },
+            onUserConfirmed: () => {
+                void triggerLocalAiDetection({
+                    ...options,
+                    bypassWhisperConfirm: true,
+                });
+            },
+            onUserDismissed: () => {
+                if (isStale()) return;
+                clearStaleLocalAiSegments(options.videoID);
+                setLocalAiState({ status: "no-subtitle" });
+            },
+        });
+        if (isStale()) return;
+
+        if (whisperOutcome.status === "waiting-confirm") {
+            setLocalAiState({
+                status: "waiting-confirm",
+                subtitleSource: "whisper",
+                whisperModelId: whisperOutcome.modelId,
+                whisperEstimatedSec: whisperOutcome.estimatedSec,
+            });
+            return;
+        }
+        if (whisperOutcome.status !== "ok") {
+            clearStaleLocalAiSegments(options.videoID);
+            setLocalAiState({
+                status:
+                    whisperOutcome.status === "model-missing"
+                        ? "model-missing"
+                        : whisperOutcome.status === "error"
+                            ? "error"
+                            : "no-subtitle",
+                subtitleSource: "whisper",
+                errorMessage:
+                    whisperOutcome.status === "model-missing" || whisperOutcome.status === "error"
+                        ? whisperOutcome.message
+                        : undefined,
+            });
+            return;
+        }
+        cues = whisperOutcome.cues;
+        subtitleSource = "whisper";
+        whisperCached = whisperOutcome.cached;
+        whisperModelId = whisperOutcome.modelId;
+    } else {
         clearStaleLocalAiSegments(options.videoID);
         setLocalAiState({
             status: subOutcome.status === "login-required"
@@ -384,7 +461,9 @@ export async function triggerLocalAiDetection(options: TriggerLocalAiOptions): P
 
     setLocalAiState({
         status: "inferring",
-        subtitleSource: subOutcome.source,
+        subtitleSource,
+        whisperCached,
+        whisperModelId,
     });
 
     const runDetectWithAutoResume = async (): Promise<LocalAiDetectResult> => {
@@ -399,7 +478,7 @@ export async function triggerLocalAiDetection(options: TriggerLocalAiOptions): P
                         message: "localAiDetect",
                         videoID: options.videoID,
                         cid: String(effectiveCid),
-                        cues: subOutcome.cues,
+                        cues,
                         sensitivity: Config.config.localAiSensitivity,
                         windowOverlap: Config.config.localAiWindowOverlap,
                         devicePreference: Config.config.localAiDevicePreference,
@@ -420,7 +499,9 @@ export async function triggerLocalAiDetection(options: TriggerLocalAiOptions): P
             if (res.ok === false && res.code === "host-evicted" && attempt < MAX_AUTO_RESUMES) {
                 setLocalAiState({
                     status: "resuming",
-                    subtitleSource: subOutcome.source,
+                    subtitleSource,
+                    whisperCached,
+                    whisperModelId,
                     progress: contentState.localAiState.progress,
                 });
                 await new Promise((r) => setTimeout(r, 1000));
@@ -450,7 +531,9 @@ export async function triggerLocalAiDetection(options: TriggerLocalAiOptions): P
                         : "error";
         setLocalAiState({
             status: mappedStatus,
-            subtitleSource: subOutcome.source,
+            subtitleSource,
+            whisperCached,
+            whisperModelId,
             errorMessage:
                 result.code === "host-evicted"
                     ? tLocalAi("statusHostEvicted")
@@ -493,7 +576,9 @@ export async function triggerLocalAiDetection(options: TriggerLocalAiOptions): P
     }
     contentState.localAiState = {
         status: "done",
-        subtitleSource: subOutcome.source,
+        subtitleSource,
+        whisperCached,
+        whisperModelId,
         spanCount: aiSegments.length,
         latencyMs: result.latencyMs,
         device: result.device,

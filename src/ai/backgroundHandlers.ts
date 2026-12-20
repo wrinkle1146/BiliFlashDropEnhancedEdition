@@ -16,6 +16,17 @@ import {
     ModelVariant,
     SubtitleCue,
 } from "./types";
+import {
+    WHISPER_CACHE_DEFAULT_MAX_ENTRIES,
+    WHISPER_CACHE_DEFAULT_MAX_SIZE_BYTES,
+    WHISPER_CACHE_MAX_STORAGE_TTL_MS,
+    WHISPER_CACHE_STORAGE_KEY,
+    WhisperCacheEntry,
+    WhisperResultCache,
+} from "./whisper/cache";
+import { syncDouyinContentScripts } from "./whisper/douyinScripting";
+import { WhisperTranscribeCoordinator } from "./whisper/handler";
+import { normalizeWhisperModelId } from "./whisper/models";
 
 const HOUR_MS = 60 * 60 * 1000;
 const LOCAL_AI_RESULT_CACHE_KEY = "local_ai_results";
@@ -53,6 +64,30 @@ const localAiDetectCoordinator = new LocalAiDetectCoordinator({
     },
 });
 
+const rawWhisperResultCache = new PersistentTTLCache<string, WhisperCacheEntry>(
+    WHISPER_CACHE_STORAGE_KEY,
+    WHISPER_CACHE_MAX_STORAGE_TTL_MS,
+    WHISPER_CACHE_DEFAULT_MAX_ENTRIES,
+    WHISPER_CACHE_DEFAULT_MAX_SIZE_BYTES
+);
+const whisperResultCache = new WhisperResultCache(
+    new ConfigAwareCacheWrapper(rawWhisperResultCache),
+    () => Config.config.whisperCacheTTLHours ?? 168
+);
+
+const whisperCoordinator = new WhisperTranscribeCoordinator({
+    runTranscribe: (params) => localAiEngine.transcribe(params),
+    resultCache: whisperResultCache,
+    disposeEngine: () => localAiEngine.disposeAndClose(),
+});
+
+// Keep dynamically registered Douyin content scripts aligned with persisted config on SW startup.
+if (typeof Config?.isReady === "function" && typeof chrome !== "undefined" && (chrome as unknown as { scripting?: unknown }).scripting) {
+    Config.configSyncListeners.push(() => {
+        void syncDouyinContentScripts(Boolean(Config.config.douyinEnabled));
+    });
+}
+
 function respondTrackedLocalAi<T>(
     callback: (response: unknown) => void,
     fn: () => Promise<T>,
@@ -79,8 +114,11 @@ export function attachLocalAiKeepalivePort(port: chrome.runtime.Port): void {
     localAiKeepalive.attachPort(port);
 }
 
-export function clearLocalAiCache(): Promise<void> {
-    return localAiDetectCoordinator.onCacheCleared();
+export async function clearLocalAiCache(): Promise<void> {
+    await Promise.all([
+        localAiDetectCoordinator.onCacheCleared(),
+        whisperCoordinator.onCacheCleared(),
+    ]);
 }
 
 export function handleLocalAiMessage(
@@ -144,10 +182,52 @@ export function handleLocalAiMessage(
             );
 
         case "localAiInvalidate":
-            localAiDetectCoordinator
-                .invalidate()
+            Promise.all([
+                localAiDetectCoordinator.invalidate(),
+                whisperCoordinator.invalidate(),
+            ])
                 .then(() => callback({ ok: true }))
                 .catch((error: Error) => callback({ ok: false, error: error?.message || String(error) }));
+            return true;
+
+        case "whisperTranscribe":
+            return respondTrackedLocalAi(
+                callback,
+                () =>
+                    whisperCoordinator.transcribe({
+                        videoId: String(request.videoId || request.videoID || ""),
+                        cid: String(request.cid || ""),
+                        audioUrls: Array.isArray(request.audioUrls) ? (request.audioUrls as string[]) : undefined,
+                        audioBase64: typeof request.audioBase64 === "string" ? request.audioBase64 : undefined,
+                        modelId: normalizeWhisperModelId(request.modelId ?? Config.config.whisperModelId),
+                        devicePreference: (request.devicePreference ||
+                            Config.config.whisperDevicePreference ||
+                            "auto") as LocalAiDevicePreference,
+                        language: String(request.language || Config.config.whisperLanguage || "zh"),
+                        ignoreCache: Boolean(request.ignoreCache),
+                        maxNewTokens: typeof request.maxNewTokens === "number" ? request.maxNewTokens : undefined,
+                        chunkLengthSec: typeof request.chunkLengthSec === "number" ? request.chunkLengthSec : undefined,
+                        strideLengthSec: typeof request.strideLengthSec === "number" ? request.strideLengthSec : undefined,
+                    }),
+                (message) => ({ ok: false, code: "worker-error", message })
+            );
+
+        case "whisperCancel":
+            whisperCoordinator.cancelVideo(String(request.videoId || request.awemeId || ""));
+            callback({ ok: true });
+            return false;
+
+        case "whisperClearCache":
+            whisperCoordinator
+                .onCacheCleared()
+                .then(() => callback({ ok: true }))
+                .catch((error: Error) => callback({ ok: false, error: error?.message || String(error) }));
+            return true;
+
+        case "whisperSyncDouyinScripts":
+            syncDouyinContentScripts(Boolean(request.enabled))
+                .then(callback)
+                .catch((error: Error) => callback({ ok: false, reason: error?.message || String(error) }));
             return true;
 
         default:

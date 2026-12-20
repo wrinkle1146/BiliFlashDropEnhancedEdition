@@ -1,3 +1,4 @@
+import { resolveAudioInputToPcm16k } from "../whisper/audioDecode";
 import { OFFSCREEN_TARGET, OffscreenCommand, OffscreenReply, WorkerRequest } from "./protocol";
 import { WorkerRunner } from "./workerRunner";
 
@@ -43,6 +44,22 @@ function toWorkerRequest(message: OffscreenCommand): WorkerRequest {
                 ortMjsUrl: message.ortMjsUrl,
                 ortWasmUrl: message.ortWasmUrl,
             };
+        case "whisperTranscribe":
+            return {
+                type: "whisperTranscribe",
+                id: message.requestId,
+                protocol: message.protocol,
+                audioUrls: message.audioUrls,
+                audioBase64: message.audioBase64,
+                modelId: message.modelId,
+                devicePreference: message.devicePreference,
+                language: message.language,
+                maxNewTokens: message.maxNewTokens,
+                chunkLengthSec: message.chunkLengthSec,
+                strideLengthSec: message.strideLengthSec,
+                ortMjsUrl: message.ortMjsUrl,
+                ortWasmUrl: message.ortWasmUrl,
+            };
     }
 }
 
@@ -59,6 +76,36 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
         runner.dispose();
         sendResponse({ ok: true } as OffscreenReply);
         return false;
+    }
+
+    if (message.command === "whisperTranscribe") {
+        void (async () => {
+            const decoded = await resolveAudioInputToPcm16k({
+                audioUrls: message.audioUrls,
+                audioBase64: message.audioBase64,
+            });
+            if (decoded.ok === false) {
+                sendResponse(decoded);
+                return;
+            }
+            const reply = await runner.request({
+                type: "whisperTranscribe",
+                id: message.requestId,
+                protocol: message.protocol,
+                pcm: decoded.pcm,
+                audioSec: decoded.audioSec,
+                modelId: message.modelId,
+                devicePreference: message.devicePreference,
+                language: message.language,
+                maxNewTokens: message.maxNewTokens,
+                chunkLengthSec: message.chunkLengthSec,
+                strideLengthSec: message.strideLengthSec,
+                ortMjsUrl: message.ortMjsUrl,
+                ortWasmUrl: message.ortWasmUrl,
+            });
+            sendResponse(reply);
+        })();
+        return true;
     }
 
     void runner.request(toWorkerRequest(message)).then(sendResponse);

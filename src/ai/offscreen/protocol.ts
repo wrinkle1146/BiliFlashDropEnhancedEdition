@@ -1,4 +1,5 @@
 import type { LocalAiBenchmarkRowResult } from "../benchmark";
+import type { WhisperModelId, WhisperTranscribeResult } from "../whisper/types";
 import {
     CachedModelStatus,
     DeviceCaps,
@@ -80,6 +81,23 @@ export interface OffscreenBenchmarkCommand {
     readonly ortWasmUrl: string;
 }
 
+export interface OffscreenWhisperTranscribeCommand {
+    readonly target: typeof OFFSCREEN_TARGET;
+    readonly command: "whisperTranscribe";
+    readonly protocol?: number;
+    readonly requestId: string;
+    readonly audioUrls?: string[];
+    readonly audioBase64?: string;
+    readonly modelId: WhisperModelId;
+    readonly devicePreference: LocalAiDevicePreference;
+    readonly language: string;
+    readonly maxNewTokens: number;
+    readonly chunkLengthSec: number;
+    readonly strideLengthSec: number;
+    readonly ortMjsUrl: string;
+    readonly ortWasmUrl: string;
+}
+
 export interface OffscreenDisposeCommand {
     readonly target: typeof OFFSCREEN_TARGET;
     readonly command: "dispose";
@@ -88,6 +106,7 @@ export interface OffscreenDisposeCommand {
 
 export type OffscreenCommand =
     | OffscreenDetectCommand
+    | OffscreenWhisperTranscribeCommand
     | OffscreenProbeCommand
     | OffscreenBenchmarkCommand
     | OffscreenDisposeCommand;
@@ -105,6 +124,7 @@ export interface OffscreenDisposeReply {
 export type OffscreenReply =
     | LocalAiDetectResult
     | DetectWindowsResult
+    | WhisperTranscribeResult
     | OffscreenProbeReply
     | OffscreenDisposeReply
     | LocalAiBenchmarkRowResult;
@@ -152,6 +172,23 @@ export type WorkerRequest =
         readonly ortWasmUrl: string;
     }
     | {
+        readonly type: "whisperTranscribe";
+        readonly id: string;
+        readonly protocol?: number;
+        readonly audioUrls?: string[];
+        readonly audioBase64?: string;
+        readonly pcm?: Float32Array;
+        readonly audioSec?: number;
+        readonly modelId: WhisperModelId;
+        readonly devicePreference: LocalAiDevicePreference;
+        readonly language: string;
+        readonly maxNewTokens: number;
+        readonly chunkLengthSec: number;
+        readonly strideLengthSec: number;
+        readonly ortMjsUrl: string;
+        readonly ortWasmUrl: string;
+    }
+    | {
         readonly type: "dispose";
         readonly id: string;
     };
@@ -159,6 +196,7 @@ export type WorkerRequest =
 export type WorkerReply =
     | { readonly type: "detect"; readonly id: string; readonly result: LocalAiDetectResult }
     | { readonly type: "detectWindows"; readonly id: string; readonly result: DetectWindowsResult }
+    | { readonly type: "whisperTranscribe"; readonly id: string; readonly result: WhisperTranscribeResult }
     | { readonly type: "probe"; readonly id: string; readonly result: OffscreenProbeReply }
     | { readonly type: "benchmark"; readonly id: string; readonly result: LocalAiBenchmarkRowResult }
     | { readonly type: "dispose"; readonly id: string; readonly result: OffscreenDisposeReply };

@@ -35,6 +35,7 @@ import {
 import { isValidMirrorUrl, normalizeModelHost } from "../../ai/urls";
 import Config from "../../config";
 import { CategorySkipOption } from "../../types";
+import { WhisperSettingsSection } from "./WhisperSettingsSection";
 
 type AcquireTab = "download" | "import";
 
@@ -1026,7 +1027,15 @@ export const LocalAiSettings: React.FC = () => {
                 )}
             </section>
 
-            {/* 4. Progressive Disclosure: Hardware Overrides & Performance Benchmark */}
+            {/* 4. Whisper On-Device ASR Fallback & Douyin Trigger Policy */}
+            <WhisperSettingsSection
+                caps={caps}
+                modelHost={modelHost}
+                customMirrorUrl={customUrl}
+                parentDisabled={!enabled}
+            />
+
+            {/* 5. Progressive Disclosure: Hardware Overrides & Performance Benchmark */}
             <details
                 id="localAiBenchmarkSection"
                 className="local-ai-section local-ai-details"

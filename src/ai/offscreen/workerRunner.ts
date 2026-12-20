@@ -1,5 +1,6 @@
 import type { LocalAiBenchmarkRowResult } from "../benchmark";
 import type { LocalAiDetectResult } from "../types";
+import type { WhisperTranscribeResult } from "../whisper/types";
 import type {
     DetectWindowsResult,
     OffscreenDisposeReply,
@@ -56,7 +57,11 @@ export class WorkerRunner {
         return new Promise<R>((resolve) => {
             const w = this.getWorker();
             this.pending.set(req.id, resolve as (reply: OffscreenReply) => void);
-            w.postMessage(req);
+            if (req.type === "whisperTranscribe" && req.pcm instanceof Float32Array) {
+                w.postMessage(req, [req.pcm.buffer]);
+            } else {
+                w.postMessage(req);
+            }
         });
     }
 
@@ -86,7 +91,7 @@ export class WorkerRunner {
         if (req.type === "probe") {
             return this.callWorker<OffscreenProbeReply>(req) as Promise<R>;
         }
-        if (req.type === "detect" || req.type === "detectWindows") {
+        if (req.type === "detect" || req.type === "detectWindows" || req.type === "whisperTranscribe") {
             return this.enqueue(async () => {
                 // Recreate worker when switching between webgpu (1T) and wasm (4T) so Emscripten
                 // initializes its pthread pool cleanly for WASM multi-threading.
@@ -94,9 +99,13 @@ export class WorkerRunner {
                     this.resetWorker("Switching execution device");
                 }
                 this.lastWorkerDevice = req.devicePreference;
-                return req.type === "detect"
-                    ? this.callWorker<LocalAiDetectResult>(req)
-                    : this.callWorker<DetectWindowsResult>(req);
+                if (req.type === "detect") {
+                    return this.callWorker<LocalAiDetectResult>(req);
+                }
+                if (req.type === "detectWindows") {
+                    return this.callWorker<DetectWindowsResult>(req);
+                }
+                return this.callWorker<WhisperTranscribeResult>(req);
             }) as Promise<R>;
         }
         return this.enqueue(async () => {

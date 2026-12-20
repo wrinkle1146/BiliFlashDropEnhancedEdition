@@ -73,6 +73,23 @@ function toOffscreenCommand(req: WorkerRequest): OffscreenCommand {
                 ortMjsUrl: req.ortMjsUrl,
                 ortWasmUrl: req.ortWasmUrl,
             };
+        case "whisperTranscribe":
+            return {
+                target: OFFSCREEN_TARGET,
+                command: "whisperTranscribe",
+                protocol: req.protocol,
+                requestId: req.id,
+                audioUrls: req.audioUrls,
+                audioBase64: req.audioBase64,
+                modelId: req.modelId,
+                devicePreference: req.devicePreference,
+                language: req.language,
+                maxNewTokens: req.maxNewTokens,
+                chunkLengthSec: req.chunkLengthSec,
+                strideLengthSec: req.strideLengthSec,
+                ortMjsUrl: req.ortMjsUrl,
+                ortWasmUrl: req.ortWasmUrl,
+            };
         case "dispose":
             return {
                 target: OFFSCREEN_TARGET,

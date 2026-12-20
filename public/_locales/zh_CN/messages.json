@@ -4262,5 +4262,137 @@
     },
     "localAi_updateModelBtn": {
         "message": "更新 $1 权重"
+    },
+    "localAi_statusTranscribing": {
+        "message": "端侧 AI：Whisper 语音转写中…"
+    },
+    "localAi_statusWaitingConfirm": {
+        "message": "端侧 AI：长视频等待确认转写"
+    },
+    "localAi_whisperCachedTag": {
+        "message": "Whisper 缓存"
+    },
+    "localAi_whisperSectionTitle": {
+        "message": "Whisper 端侧语音转写（无字幕兜底）"
+    },
+    "localAi_whisperSectionDesc": {
+        "message": "优先使用平台已有字幕（B站 CC / AI 字幕）；无字幕时按需使用本地 Whisper 模型转写后再检测恰饭片段。"
+    },
+    "localAi_whisperModelLabel": {
+        "message": "Whisper 模型大小"
+    },
+    "localAi_whisperDeviceLabel": {
+        "message": "转写计算设备"
+    },
+    "localAi_whisperLanguageLabel": {
+        "message": "识别语言"
+    },
+    "localAi_whisperLangZh": {
+        "message": "中文 (zh)"
+    },
+    "localAi_whisperLangEn": {
+        "message": "English (en)"
+    },
+    "localAi_whisperLangJa": {
+        "message": "日本語 (ja)"
+    },
+    "localAi_whisperCacheTtlLabel": {
+        "message": "转写结果缓存时长"
+    },
+    "localAi_whisperCacheTtl1d": {
+        "message": "1 天"
+    },
+    "localAi_whisperCacheTtl7d": {
+        "message": "7 天（默认）"
+    },
+    "localAi_whisperCacheTtl30d": {
+        "message": "30 天"
+    },
+    "localAi_whisperCacheTtlForever": {
+        "message": "永不过期"
+    },
+    "localAi_whisperBiliThresholdLabel": {
+        "message": "B站长视频确认阈值（分钟）"
+    },
+    "localAi_whisperBiliThresholdHint": {
+        "message": "默认 10 分钟：超过此时长会先提示确认再启动转写；填 0 表示始终自动转写，填 -1 表示每次均需确认。"
+    },
+    "localAi_whisperDownloadBtn": {
+        "message": "下载 $1 ($2)"
+    },
+    "localAi_whisperDeleteWeightsBtn": {
+        "message": "删除该模型权重"
+    },
+    "localAi_whisperClearTranscriptCacheBtn": {
+        "message": "清除转写缓存"
+    },
+    "localAi_whisperDownloadSuccess": {
+        "message": "已下载 $1 ($2)，共 $3"
+    },
+    "localAi_whisperWeightsCleared": {
+        "message": "已清除 $1 的本地权重缓存"
+    },
+    "localAi_whisperTranscriptCacheCleared": {
+        "message": "已清除 Whisper 转写结果缓存"
+    },
+    "localAi_whisperDeviceUnsupported": {
+        "message": "所选 Whisper 模型不支持当前计算设备"
+    },
+    "localAi_whisperTurboDowngradeHint": {
+        "message": "当前环境不支持 WebGPU，运行时将自动降级为 Whisper Small (WASM)"
+    },
+    "localAi_whisperDouyinTitle": {
+        "message": "抖音网页版支持与触发策略"
+    },
+    "localAi_whisperDouyinDesc": {
+        "message": "开启时将请求 douyin.com 访问权限；仅在视频满足累计播放时长条件后才启动转写，避免快划浪费算力。"
+    },
+    "localAi_whisperDouyinDelayLabel": {
+        "message": "累计播放触发延迟"
+    },
+    "localAi_whisperDouyinMinDurLabel": {
+        "message": "最短视频时长"
+    },
+    "localAi_whisperDouyinMinRatioLabel": {
+        "message": "最小已播比例"
+    },
+    "localAi_whisperDefaultTag": {
+        "message": "默认"
+    },
+    "localAi_whisperDouyinPermissionDenied": {
+        "message": "未授予 douyin.com 权限，已保持关闭"
+    },
+    "localAi_whisperDouyinSyncFailed": {
+        "message": "注册抖音脚本失败：$1"
+    },
+    "localAi_whisperDouyinEnabledMsg": {
+        "message": "已启用抖音网页版支持，刷新抖音标签页生效"
+    },
+    "localAi_whisperDouyinDisabledMsg": {
+        "message": "已关闭抖音网页版支持"
+    },
+    "localAi_whisperLongVideoPrompt": {
+        "message": "此视频无字幕且时长约 $1 分钟，本地转写预计耗时 $2，是否开始分析？"
+    },
+    "localAi_whisperEtaSeconds": {
+        "message": "$1 秒"
+    },
+    "localAi_whisperEtaMinutes": {
+        "message": "$1 分钟"
+    },
+    "localAi_whisperConfirmStartBtn": {
+        "message": "开始分析"
+    },
+    "localAi_whisperConfirmDismissBtn": {
+        "message": "忽略"
+    },
+    "localAi_douyinAutoSkipped": {
+        "message": "端侧 AI 已自动跳过恰饭片段"
+    },
+    "localAi_douyinSponsorDetected": {
+        "message": "端侧 AI 检测到恰饭片段"
+    },
+    "localAi_douyinSkipNowBtn": {
+        "message": "立即跳过"
     }
 }

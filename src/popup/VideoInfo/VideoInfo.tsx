@@ -150,6 +150,10 @@ class VideoInfo extends React.Component<VideoInfoProps, VideoInfoState> {
                 return tLocalAi("statusSkippedHasServer");
             case "fetching-subtitle":
                 return tLocalAi("statusFetchingSubtitle");
+            case "transcribing":
+                return tLocalAi("statusTranscribing");
+            case "waiting-confirm":
+                return tLocalAi("statusWaitingConfirm");
             case "inferring":
                 return st.progress && st.progress.total > 0
                     ? tLocalAi("statusInferringProgress", [String(st.progress.done), String(st.progress.total)])
@@ -174,6 +178,9 @@ class VideoInfo extends React.Component<VideoInfoProps, VideoInfoState> {
                     : tLocalAi("statusError");
             case "done": {
                 const metaParts: string[] = [];
+                if (st.subtitleSource === "whisper") {
+                    metaParts.push(st.whisperCached ? tLocalAi("whisperCachedTag") : "Whisper");
+                }
                 const displayDevice = st.actualDevice ?? st.device;
                 if (displayDevice) {
                     metaParts.push(`${displayDevice}/${st.variant ?? ""}`);
@@ -214,7 +221,7 @@ class VideoInfo extends React.Component<VideoInfoProps, VideoInfoState> {
 
     render() {
         const localAiStatusText = this.formatLocalAiStatus();
-        const nonRedetectableStatuses = new Set(["fetching-subtitle", "inferring", "resuming", "unavailable"]);
+        const nonRedetectableStatuses = new Set(["fetching-subtitle", "transcribing", "inferring", "resuming", "unavailable"]);
         const canRedetectLocalAi =
             this.state.videoFound &&
             !nonRedetectableStatuses.has(this.state.localAiState?.status ?? "");

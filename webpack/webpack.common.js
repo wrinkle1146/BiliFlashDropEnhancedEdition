@@ -95,7 +95,11 @@ module.exports = env => {
             help: path.join(__dirname, srcDir + 'help.ts'),
             document: path.join(__dirname, srcDir + 'document/document.ts'),
             ...(useOffscreenHost ? { offscreen: path.join(__dirname, srcDir + 'ai/offscreen/offscreen.ts') } : {}),
-            ...(localAiSupported ? { aiInferenceWorker: path.join(__dirname, srcDir + 'ai/offscreen/inference.worker.ts') } : {}),
+            ...(localAiSupported ? {
+                aiInferenceWorker: path.join(__dirname, srcDir + 'ai/offscreen/inference.worker.ts'),
+                "content-douyin": path.join(__dirname, srcDir + 'content/douyinAdapter.ts'),
+                "document-douyin": path.join(__dirname, srcDir + 'document/douyinDocument.ts'),
+            } : {}),
         },
         output: {
             path: path.join(__dirname, '../dist/js'),

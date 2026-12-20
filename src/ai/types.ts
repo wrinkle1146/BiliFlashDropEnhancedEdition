@@ -1,3 +1,7 @@
+import type { WhisperModelId } from "./whisper/types";
+
+export type { WhisperModelId };
+
 export type ModelVariant = "q4f16" | "fp16" | "int8" | "fp32";
 
 export type LocalAiDevice = "webgpu" | "wasm";
@@ -165,6 +169,8 @@ export type LocalAiVideoStatus =
     | "unavailable"
     | "skipped-has-server"
     | "fetching-subtitle"
+    | "transcribing"
+    | "waiting-confirm"
     | "no-subtitle"
     | "login-required"
     | "inferring"
@@ -176,7 +182,10 @@ export type LocalAiVideoStatus =
 
 export interface LocalAiVideoState {
     readonly status: LocalAiVideoStatus;
-    readonly subtitleSource?: "bili_cc" | "ai_zh";
+    readonly subtitleSource?: "bili_cc" | "ai_zh" | "whisper";
+    readonly whisperCached?: boolean;
+    readonly whisperModelId?: WhisperModelId;
+    readonly whisperEstimatedSec?: number;
     readonly spanCount?: number;
     readonly latencyMs?: number;
     readonly device?: LocalAiDevice;

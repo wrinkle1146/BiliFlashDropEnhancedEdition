@@ -1,3 +1,10 @@
+import { sourceId } from "../utils/injectedScriptMessageUtils";
+import {
+    getCapturedBilibiliAudio,
+    isBilibiliPlayurlEndpoint,
+    recordBilibiliPlayurlPayload,
+} from "./audioCapture";
+
 export interface CapturedBiliSubtitleTrack {
     lan?: string;
     lan_doc?: string;
@@ -108,6 +115,15 @@ export function installSubtitleCapture(): void {
                             return undefined;
                         })
                         .catch(() => undefined);
+                } else if (url && isBilibiliPlayurlEndpoint(url)) {
+                    promise
+                        .then((resp) => {
+                            if (resp && resp.ok) {
+                                return resp.clone().json().then((json) => recordBilibiliPlayurlPayload(url, json));
+                            }
+                            return undefined;
+                        })
+                        .catch(() => undefined);
                 }
                 return promise;
             };
@@ -130,7 +146,7 @@ export function installSubtitleCapture(): void {
             password?: string | null
         ): void {
             const urlStr = typeof url === "string" ? url : String(url);
-            if (isPlayerV2Url(urlStr)) {
+            if (isPlayerV2Url(urlStr) || isBilibiliPlayurlEndpoint(urlStr)) {
                 xhrUrls.set(this, urlStr);
             }
             origOpen.call(this, method, url, async ?? true, username ?? null, password ?? null);
@@ -148,7 +164,11 @@ export function installSubtitleCapture(): void {
                                     this.responseType === "json"
                                         ? this.response
                                         : JSON.parse(this.responseText);
-                                recordPlayerV2Payload(watchedUrl, json);
+                                if (isPlayerV2Url(watchedUrl)) {
+                                    recordPlayerV2Payload(watchedUrl, json);
+                                } else {
+                                    recordBilibiliPlayurlPayload(watchedUrl, json);
+                                }
                             }
                         } catch {
                             // Ignore malformed or non-JSON responses.
@@ -162,6 +182,30 @@ export function installSubtitleCapture(): void {
     } catch {
         // Ignore if XHR prototype is non-configurable.
     }
+
+    // Serve captured Bilibili audio URLs over the existing postMessage bridge without modifying document.ts.
+    window.addEventListener("message", (event: MessageEvent) => {
+        if (event.source !== window) return;
+        const data = event.data as {
+            source?: string;
+            type?: string;
+            responseType?: string;
+            id?: string;
+            payload?: { bvid?: string; cid?: string };
+        };
+        if (!data || data.source !== sourceId || !data.responseType) return;
+        if (data.type === "getCapturedBilibiliAudio") {
+            window.postMessage(
+                {
+                    source: sourceId,
+                    type: data.responseType,
+                    id: data.id,
+                    data: getCapturedBilibiliAudio(data.payload?.bvid, data.payload?.cid),
+                },
+                "/"
+            );
+        }
+    });
 }
 
 export function getCapturedSubtitles(bvid?: string, cid?: string): CapturedSubtitleSnapshot | null {

@@ -29,6 +29,7 @@ import {
     TRANSFORMERS_CACHE_NAME,
 } from "../types";
 import { CANONICAL_MODEL_HOST } from "../urls";
+import { disposeWhisperPipeline, runWhisperTranscribe } from "../whisper/engine";
 import {
     LOCAL_AI_SELF_TEST_CUES,
     validateProtocolVersion,
@@ -622,11 +623,52 @@ workerScope.addEventListener("message", (event: MessageEvent<WorkerRequest>) => 
         }
 
         if (req.type === "dispose") {
-            await disposeLoadedRuntime();
+            await Promise.all([disposeLoadedRuntime(), disposeWhisperPipeline()]);
             workerScope.postMessage({
                 type: "dispose",
                 id: req.id,
                 result: { ok: true },
+            });
+            return;
+        }
+
+        if (req.type === "whisperTranscribe") {
+            const protoErr = validateProtocolVersion(req.protocol);
+            if (protoErr) {
+                workerScope.postMessage({
+                    type: "whisperTranscribe",
+                    id: req.id,
+                    result: { ok: false, code: "invalid-input", message: protoErr.message },
+                });
+                return;
+            }
+            if (!(req.pcm instanceof Float32Array) || req.pcm.length === 0) {
+                workerScope.postMessage({
+                    type: "whisperTranscribe",
+                    id: req.id,
+                    result: {
+                        ok: false,
+                        code: "invalid-input",
+                        message: "Whisper worker requires decoded 16 kHz Float32Array PCM.",
+                    },
+                });
+                return;
+            }
+            const result = await runWhisperTranscribe({
+                pcm: req.pcm,
+                audioSec: req.audioSec ?? req.pcm.length / 16_000,
+                modelId: req.modelId,
+                devicePreference: req.devicePreference,
+                language: req.language,
+                maxNewTokens: req.maxNewTokens,
+                chunkLengthSec: req.chunkLengthSec,
+                strideLengthSec: req.strideLengthSec,
+                configureEnv: (wasmThreads) => configureEnv(req.ortMjsUrl, req.ortWasmUrl, wasmThreads),
+            });
+            workerScope.postMessage({
+                type: "whisperTranscribe",
+                id: req.id,
+                result,
             });
             return;
         }

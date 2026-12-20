@@ -12,10 +12,12 @@ import {
     ModelVariant,
     SubtitleCue,
 } from "./types";
+import type { WhisperModelId, WhisperTranscribeResult } from "./whisper/types";
 
 const IDLE_CLOSE_MS = 5 * 60 * 1000;
 const EPHEMERAL_IDLE_CLOSE_MS = 60 * 1000;
 const INFERENCE_TIMEOUT_MS = 120 * 1000;
+const WHISPER_TIMEOUT_MS = 10 * 60 * 1000;
 const CONTROL_TIMEOUT_MS = 10 * 1000;
 
 const DEFAULT_ORT_ASSETS = {
@@ -222,6 +224,54 @@ export class LocalAiEngine {
                 device: params.device,
                 threads: 1,
                 error: err instanceof Error ? err.message : String(err),
+            };
+        }
+    }
+
+    async transcribe(params: {
+        audioUrls?: string[];
+        audioBase64?: string;
+        modelId: WhisperModelId;
+        devicePreference: LocalAiDevicePreference;
+        language?: string;
+        maxNewTokens?: number;
+        chunkLengthSec?: number;
+        strideLengthSec?: number;
+    }): Promise<WhisperTranscribeResult> {
+        const host = this.resolveHost();
+        if (!host) {
+            return {
+                ok: false,
+                code: "unsupported-browser",
+                message: "Local AI Whisper transcription is not supported in this browser.",
+            };
+        }
+        try {
+            const ort = this.resolveOrtAssetUrls();
+            return await this.runRequest<WhisperTranscribeResult>(
+                host,
+                {
+                    type: "whisperTranscribe",
+                    id: this.nextRequestId(),
+                    protocol: LOCAL_AI_PROTOCOL,
+                    audioUrls: params.audioUrls,
+                    audioBase64: params.audioBase64,
+                    modelId: params.modelId,
+                    devicePreference: params.devicePreference,
+                    language: params.language || "zh",
+                    maxNewTokens: params.maxNewTokens ?? 440,
+                    chunkLengthSec: params.chunkLengthSec ?? 30,
+                    strideLengthSec: params.strideLengthSec ?? 5,
+                    ortMjsUrl: ort.mjs,
+                    ortWasmUrl: ort.wasm,
+                },
+                WHISPER_TIMEOUT_MS
+            );
+        } catch (err) {
+            return {
+                ok: false,
+                code: "worker-error",
+                message: err instanceof Error ? err.message : String(err),
             };
         }
     }

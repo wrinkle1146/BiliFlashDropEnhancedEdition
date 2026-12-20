@@ -41,6 +41,7 @@ import {
     LocalAiTriggerMode,
     LocalAiWindowOverlap,
     ModelVariant,
+    WhisperModelId,
 } from "./ai/types";
 
 export interface Permission {
@@ -86,6 +87,18 @@ interface SBConfig {
     localAiPreferredVariant: ModelVariant | "auto";
     localAiModelHost: LocalAiModelHost;
     localAiCustomMirrorUrl: string;
+    // Whisper on-device ASR fallback & platform trigger policies
+    whisperEnabled: boolean;
+    whisperModelId: WhisperModelId;
+    whisperDevicePreference: LocalAiDevicePreference;
+    whisperLanguage: string;
+    whisperCacheTTLHours: number;
+    whisperCacheMaxEntries: number;
+    douyinEnabled: boolean;
+    douyinTriggerDelaySec: number;
+    douyinMinVideoDurationSec: number;
+    douyinMinPlayRatioPct: number;
+    bilibiliLongVideoThresholdSec: number;
     muteSegments: boolean;
     fullVideoSegments: boolean;
     fullVideoLabelsOnThumbnailsMode: number;
@@ -485,6 +498,18 @@ const syncDefaults = {
     localAiPreferredVariant: "auto" as ModelVariant | "auto",
     localAiModelHost: "auto" as LocalAiModelHost,
     localAiCustomMirrorUrl: "",
+    // Whisper on-device ASR fallback & platform trigger policies
+    whisperEnabled: false,
+    whisperModelId: "onnx-community/whisper-base" as WhisperModelId,
+    whisperDevicePreference: "auto" as LocalAiDevicePreference,
+    whisperLanguage: "zh",
+    whisperCacheTTLHours: 168,
+    whisperCacheMaxEntries: 50,
+    douyinEnabled: false,
+    douyinTriggerDelaySec: 8,
+    douyinMinVideoDurationSec: 20,
+    douyinMinPlayRatioPct: 10,
+    bilibiliLongVideoThresholdSec: 600,
 
     muteSegments: true,
     fullVideoSegments: true,
