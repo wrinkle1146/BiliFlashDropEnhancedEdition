@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const releaseRepository = "BilibiliSponsorBlock/plugin";
+const releaseRepository = "wrinkle1146/BiliFlashDropEnhancedEdition";
 const stableVersionPattern = /^(0|[1-9]\d{0,4})(\.(0|[1-9]\d{0,4})){0,3}$/;
 
 export function isStableVersion(version) {

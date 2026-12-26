@@ -7,17 +7,24 @@ test("checks extension releases manually, retains cache on failure and advertise
 }) => {
     const release = {
         channel: "stable", version: "65535.0.0",
-        releaseUrl: "https://github.com/BilibiliSponsorBlock/plugin/releases/tag/65535.0.0",
+        releaseUrl: "https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition/releases/tag/65535.0.0",
         publishedAt: "2026-12-05T00:00:00Z",
+    };
+    const githubRelease = {
+        tag_name: release.version,
+        html_url: release.releaseUrl,
+        published_at: release.publishedAt,
+        draft: false,
+        prerelease: false,
     };
     let status = 200;
     let checks = 0;
     await extensionContext.route(
-        /https:\/\/(nkbe\.top\/api\/bilisponsorblock\/update|api\.github\.com\/repos\/BilibiliSponsorBlock\/plugin\/releases\/latest)/,
+        /https:\/\/api\.github\.com\/repos\/wrinkle1146\/BiliFlashDropEnhancedEdition\/releases\/latest/,
         async route => {
             expect(route.request().method()).toBe("GET");
             checks++;
-            await route.fulfill({ status, contentType: "application/json", body: status === 200 ? JSON.stringify(release) : "{}" });
+            await route.fulfill({ status, contentType: "application/json", body: status === 200 ? JSON.stringify(githubRelease) : "{}" });
         }
     );
     // Finish any startup request before resetting state. Manual checks bypass the saved interval.
@@ -64,7 +71,7 @@ test("checks extension releases manually, retains cache on failure and advertise
     await writeLocalStorage(extensionServiceWorker, { extensionUpdate: {
         lastCheck: Date.now(), status: "success", release: {
             ...release, version: installed,
-            releaseUrl: `https://github.com/BilibiliSponsorBlock/plugin/releases/tag/${installed}`,
+            releaseUrl: `https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition/releases/tag/${installed}`,
         },
     } });
     await expect(popup.locator("#extension-update-download")).toHaveCount(0);

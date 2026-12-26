@@ -80,9 +80,9 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/BilibiliSponsorBlock/plugin.git"
+    "url": "git+https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition.git"
   },
-  "author": "HSSkyBoy",
+  "author": "wrinkle1146",
   "license": "GPL-3.0",
   "private": true
 }

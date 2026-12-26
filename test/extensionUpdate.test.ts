@@ -27,12 +27,19 @@ import { chromeP } from "../src/utils/browserApi";
 const release = {
     channel: "stable",
     version: "0.19.0",
-    releaseUrl: "https://github.com/BilibiliSponsorBlock/plugin/releases/tag/0.19.0",
+    releaseUrl: "https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition/releases/tag/0.19.0",
     publishedAt: "2026-12-05T00:00:00Z",
 };
 const githubReleasePayload = {
+    tag_name: "0.19.0",
+    html_url: "https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition/releases/tag/0.19.0",
+    published_at: "2026-12-05T00:00:00Z",
+    draft: false,
+    prerelease: false,
+};
+const vPrefixedGithubReleasePayload = {
     tag_name: "v0.19.5",
-    html_url: "https://github.com/BilibiliSponsorBlock/plugin/releases/tag/v0.19.5",
+    html_url: "https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition/releases/tag/v0.19.5",
     published_at: "2026-12-07T15:37:00Z",
     draft: false,
     prerelease: false,
@@ -55,7 +62,7 @@ beforeEach(() => {
     Config.config.extensionUpdateFrequency = "daily";
     Config.local.extensionUpdate = { lastCheck: 0, status: "never", release: null };
     Config.configSyncListeners = [];
-    fetchMock = jest.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse(200, release));
+    fetchMock = jest.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => jsonResponse(200, githubReleasePayload));
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 });
 afterEach(() => jest.useRealTimers());
@@ -97,7 +104,8 @@ it("accepts only the contracted version, channel, date and repository release UR
         { channel: "beta" }, { version: "01.19.0" }, { version: "65536" }, { publishedAt: "tomorrow" },
         { releaseUrl: release.releaseUrl + "?download=1" }, { releaseUrl: release.releaseUrl + "#assets" },
         { releaseUrl: release.releaseUrl + "\n" }, { releaseUrl: " " + release.releaseUrl },
-        { version: "1.2\n", releaseUrl: "https://github.com/BilibiliSponsorBlock/plugin/releases/tag/1.2\n" },
+        { version: "1.2\n", releaseUrl: "https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition/releases/tag/1.2\n" },
+        { releaseUrl: "https://github.com/BilibiliSponsorBlock/plugin/releases/tag/0.19.0" },
         { releaseUrl: "https://github.com/HSSkyBoy/BiliFlashDrop/releases/tag/0.19.0" },
         { releaseUrl: release.releaseUrl.replace("https://", "http://") },
         { releaseUrl: release.releaseUrl.replace("github.com", "github.com.evil.test") },
@@ -107,16 +115,20 @@ it("accepts only the contracted version, channel, date and repository release UR
 });
 
 it("parses GitHub Releases API payloads and rejects drafts or prereleases", () => {
-    expect(parseGitHubLatestRelease(githubReleasePayload)).toEqual({
+    expect(parseGitHubLatestRelease(vPrefixedGithubReleasePayload)).toEqual({
         channel: "stable",
         version: "0.19.5",
-        releaseUrl: githubReleasePayload.html_url,
-        publishedAt: githubReleasePayload.published_at,
+        releaseUrl: vPrefixedGithubReleasePayload.html_url,
+        publishedAt: vPrefixedGithubReleasePayload.published_at,
     });
-    expect(parseGitHubLatestRelease({ ...githubReleasePayload, draft: true })).toBeNull();
-    expect(parseGitHubLatestRelease({ ...githubReleasePayload, prerelease: true })).toBeNull();
+    expect(parseGitHubLatestRelease({ ...vPrefixedGithubReleasePayload, draft: true })).toBeNull();
+    expect(parseGitHubLatestRelease({ ...vPrefixedGithubReleasePayload, prerelease: true })).toBeNull();
     expect(parseGitHubLatestRelease({
-        ...githubReleasePayload,
+        ...vPrefixedGithubReleasePayload,
+        html_url: "https://github.com/BilibiliSponsorBlock/plugin/releases/tag/v0.19.5",
+    })).toBeNull();
+    expect(parseGitHubLatestRelease({
+        ...vPrefixedGithubReleasePayload,
         html_url: "https://github.com/HSSkyBoy/BiliFlashDrop/releases/tag/v0.19.5",
     })).toBeNull();
 });
@@ -129,7 +141,7 @@ it("deduplicates automatic and manual requests while persisting the attempt befo
     await Promise.resolve();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(Config.local.extensionUpdate).toMatchObject({ lastCheck: Date.now(), status: "checking" });
-    resolve!(jsonResponse(200, release));
+    resolve!(jsonResponse(200, githubReleasePayload));
     expect(await first).toEqual(await second);
 });
 
@@ -144,26 +156,32 @@ it.each([
     expect(updateStatusMessage(state, "0.19.0")).not.toBe("extensionUpdateCurrent");
     expect(availableExtensionRelease(state, "0.18.0")).toEqual(release);
     await checkExtensionUpdate();
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
-it("falls back to GitHub Releases API when nkbe.top fails and avoids calling GitHub when nkbe.top succeeds", async () => {
+it("queries only this repository's GitHub Releases API and does not contact nkbe.top", async () => {
+    expect(EXTENSION_UPDATE_ENDPOINTS).toEqual([
+        "https://api.github.com/repos/wrinkle1146/BiliFlashDropEnhancedEdition/releases/latest",
+    ]);
     await checkExtensionUpdate();
-    expect(fetchMock.mock.calls.map(call => call[0])).toEqual([EXTENSION_UPDATE_ENDPOINTS[0]]);
-
-    fetchMock
-        .mockRejectedValueOnce(new Error("proxy down"))
-        .mockResolvedValueOnce(jsonResponse(200, githubReleasePayload));
-    const fallbackResult = await checkExtensionUpdate(true);
-    expect(fallbackResult.status).toBe("success");
-    expect(fallbackResult.release?.version).toBe("0.19.5");
-    expect(fetchMock.mock.calls.slice(1).map(call => call[0])).toEqual([...EXTENSION_UPDATE_ENDPOINTS]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+        "https://api.github.com/repos/wrinkle1146/BiliFlashDropEnhancedEdition/releases/latest",
+        expect.objectContaining({
+            method: "GET",
+            cache: "no-store",
+            headers: { Accept: "application/vnd.github+json" },
+            signal: expect.any(AbortSignal),
+        })
+    );
 });
 
 it("retains the newest validated release when a lagging cache returns an older version", async () => {
     await checkExtensionUpdate();
     fetchMock.mockResolvedValue(jsonResponse(200, {
-        ...release, version: "0.9.0", releaseUrl: "https://github.com/BilibiliSponsorBlock/plugin/releases/tag/0.9.0",
+        ...githubReleasePayload,
+        tag_name: "0.9.0",
+        html_url: "https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition/releases/tag/0.9.0",
     }));
     const result = await checkExtensionUpdate(true);
     expect(result.status).toBe("success");
@@ -187,19 +205,6 @@ it("removes old update notices after installing the same or newer version", asyn
     expect(availableExtensionRelease(state, "0.19")).toBeNull();
     expect(availableExtensionRelease(state, "0.20.0")).toBeNull();
     expect(updateStatusMessage(state, "0.19.0")).toBe("extensionUpdateCurrent");
-});
-
-it("requests nkbe.top update endpoint with GET and no-store cache", async () => {
-    await checkExtensionUpdate();
-    expect(fetchMock).toHaveBeenCalledWith(
-        EXTENSION_UPDATE_ENDPOINTS[0],
-        expect.objectContaining({
-            method: "GET",
-            cache: "no-store",
-            headers: { Accept: "application/json" },
-            signal: expect.any(AbortSignal),
-        })
-    );
 });
 
 it("recreates alarms on startup, recovers interrupted checks and reschedules preference changes", async () => {
@@ -274,7 +279,7 @@ describe("Firefox follows the AMO listing", () => {
         // A GitHub release remembered before the switch must neither show nor block a lower AMO version.
         Config.local.extensionUpdate = {
             lastCheck: 0, status: "success",
-            release: { ...release, channel: "stable", version: "0.25.1", releaseUrl: "https://github.com/BilibiliSponsorBlock/plugin/releases/tag/v0.25.1" },
+            release: { ...release, channel: "stable", version: "0.25.1", releaseUrl: "https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition/releases/tag/v0.25.1" },
         };
         expect(availableExtensionRelease(Config.local.extensionUpdate, "0.25.0", "amo")).toBeNull();
         fetchMock.mockResolvedValue(jsonResponse(200, amoPayload("0.25.0")));

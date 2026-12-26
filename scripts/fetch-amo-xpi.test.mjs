@@ -8,7 +8,7 @@ import test from "node:test";
 
 import { createAmoJwt, fetchSignedXpi, NotApprovedError, verifySignedXpi } from "./fetch-amo-xpi.mjs";
 
-const addonId = "biliflashdrop@nkbe.top";
+const addonId = "biliflashdrop-ee@wrinkle1146.github.io";
 
 /** Builds an XPI with the zip CLI (deflated entries, like AMO's files). */
 function makeXpi({ version = "0.25.0", id = addonId, signed = true, updateUrl } = {}) {
@@ -64,7 +64,7 @@ test("fetchSignedXpi waits for approval, then downloads and checks the hash", as
     });
     assert.ok(result.buffer.equals(xpi));
     assert.equal(waits.length, 2);
-    assert.match(calls[0].url, /\/addons\/addon\/biliflashdrop%40nkbe\.top\/versions\/v0\.25\.0\/$/);
+    assert.match(calls[0].url, /\/addons\/addon\/biliflashdrop-ee%40wrinkle1146\.github\.io\/versions\/v0\.25\.0\/$/);
     assert.match(calls[0].headers.Authorization, /^JWT /);
 });
 

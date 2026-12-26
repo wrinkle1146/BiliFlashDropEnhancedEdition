@@ -97,7 +97,7 @@ jobs:
     timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-      BSB_SAFARI_BUNDLE_ID: top.nkbe.BiliFlashDropEnhancedEdition
+      BSB_SAFARI_BUNDLE_ID: io.github.wrinkle1146.BiliFlashDropEnhancedEdition
 
     steps:
       - uses: actions/checkout@v4

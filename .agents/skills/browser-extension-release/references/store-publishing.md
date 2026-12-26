@@ -45,12 +45,12 @@ EDGE_CLIENT_ID
 EDGE_API_KEY
 ```
 
-Chrome Item ID 和 Firefox Add-on ID 在 workflow 中有当前项目的默认值。检查名称而非值：
+Chrome Item ID 需在 GitHub Environment Variables 中配置（`CHROME_ITEM_ID`），Firefox Add-on ID 在 workflow 中有当前项目的默认值。检查名称而非值：
 
 ```bash
-gh api repos/BilibiliSponsorBlock/plugin/environments/browser-stores/variables \
+gh api repos/wrinkle1146/BiliFlashDropEnhancedEdition/environments/browser-stores/variables \
   --jq '.variables[] | {name,updated_at}'
-gh api repos/BilibiliSponsorBlock/plugin/environments/browser-stores/secrets \
+gh api repos/wrinkle1146/BiliFlashDropEnhancedEdition/environments/browser-stores/secrets \
   --jq '.secrets[] | {name,updated_at}'
 ```
 
@@ -101,7 +101,7 @@ gh run watch RUN_ID --exit-status
 即使总 workflow 失败，也要分别检查 jobs，因为其他商店可能已经成功：
 
 ```bash
-gh api repos/BilibiliSponsorBlock/plugin/actions/runs/RUN_ID/jobs \
+gh api repos/wrinkle1146/BiliFlashDropEnhancedEdition/actions/runs/RUN_ID/jobs \
   --jq '.jobs[] | {id,name,status,conclusion}'
 gh run view RUN_ID --job JOB_ID --log
 ```
@@ -127,7 +127,7 @@ the draft submitted, item_state="PENDING_REVIEW"
 日志应出现 new version created 和 source archive uploaded。可用公开 API 验证：
 
 ```text
-https://addons.mozilla.org/api/v5/addons/addon/biliflashdrop/
+https://addons.mozilla.org/api/v5/addons/addon/biliflashdrop-ee%40wrinkle1146.github.io/
 ```
 
 `current_version` 为目标版本且 `status` 为 `public` 才能报告公开上线。

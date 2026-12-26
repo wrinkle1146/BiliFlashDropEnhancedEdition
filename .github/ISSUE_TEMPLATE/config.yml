@@ -1,14 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Chrome Web Store
-    url: https://chromewebstore.google.com/detail/bpheenkkpfbnibpaigfbpgpdgegicnlk
-    about: 先确认装的是商店最新版
-  - name: Microsoft Edge Add-ons
-    url: https://microsoftedge.microsoft.com/addons/detail/cijfppphclkccmodoeibogbfdmheojae
-    about: Edge 商店版本
-  - name: Firefox Add-ons
-    url: https://addons.mozilla.org/firefox/addon/biliflashdrop/
-    about: Firefox 商店版本
-  - name: Telegram 群
-    url: https://t.me/ReBSBChat
-    about: 普通使用问题可以先去群里问
+  - name: GitHub Releases
+    url: https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition/releases
+    about: 先确认使用的是本仓库最新发布的版本

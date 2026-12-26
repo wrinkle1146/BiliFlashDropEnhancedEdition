@@ -181,7 +181,7 @@ jobs:
         shell: bash
         env:
           WEPUB_CHROME_PUBLISHER_ID: ${{ vars.CHROME_PUBLISHER_ID }}
-          WEPUB_CHROME_ITEM_ID: ${{ vars.CHROME_ITEM_ID || 'bpheenkkpfbnibpaigfbpgpdgegicnlk' }}
+          WEPUB_CHROME_ITEM_ID: ${{ vars.CHROME_ITEM_ID }}
           WEPUB_CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
           WEPUB_CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
           WEPUB_CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
@@ -201,7 +201,7 @@ jobs:
       - name: Publish to Chrome Web Store
         env:
           WEPUB_CHROME_PUBLISHER_ID: ${{ vars.CHROME_PUBLISHER_ID }}
-          WEPUB_CHROME_ITEM_ID: ${{ vars.CHROME_ITEM_ID || 'bpheenkkpfbnibpaigfbpgpdgegicnlk' }}
+          WEPUB_CHROME_ITEM_ID: ${{ vars.CHROME_ITEM_ID }}
           WEPUB_CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
           WEPUB_CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
           WEPUB_CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}

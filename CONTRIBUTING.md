@@ -15,7 +15,7 @@
 
     执行下面的命令。
     ```bash
-    git clone https://github.com/BilibiliSponsorBlock/plugin.git
+    git clone https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition.git
     ```
 
 1. 复制文件 `config.json.example`，并重命名为 `config.json`。你也可以根据需要，调整里面的选项。

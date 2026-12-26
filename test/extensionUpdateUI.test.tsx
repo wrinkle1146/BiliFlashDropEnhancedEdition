@@ -11,7 +11,7 @@ jest.mock("../src/config", () => ({ __esModule: true, default: {
 } }));
 const sendMessage = jest.fn();
 
-const release = { channel: "stable" as const, version: "0.19.0", releaseUrl: "https://github.com/BilibiliSponsorBlock/plugin/releases/tag/0.19.0", publishedAt: "2026-12-05T00:00:00Z" };
+const release = { channel: "stable" as const, version: "0.19.0", releaseUrl: "https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition/releases/tag/0.19.0", publishedAt: "2026-12-05T00:00:00Z" };
 let host: HTMLDivElement;
 let root: Root;
 let version: string;

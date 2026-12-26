@@ -9,7 +9,7 @@ git status --short --branch
 git fetch origin master --tags
 git log --oneline --decorate -20
 git tag --sort=-version:refname | head -15
-gh api 'repos/BilibiliSponsorBlock/plugin/releases?per_page=10' \
+gh api 'repos/wrinkle1146/BiliFlashDropEnhancedEdition/releases?per_page=10' \
   --jq '.[] | {tag_name,name,published_at,html_url,assets:[.assets[].name]}'
 ```
 
@@ -82,7 +82,7 @@ gh workflow run publish-stores.yml --ref master \
 
 ```bash
 for tag in 0.13.1 0.13.0 0.12.1; do
-  gh api "repos/BilibiliSponsorBlock/plugin/releases/tags/$tag" \
+  gh api "repos/wrinkle1146/BiliFlashDropEnhancedEdition/releases/tags/$tag" \
     --jq '{tag_name,body}'
 done
 ```

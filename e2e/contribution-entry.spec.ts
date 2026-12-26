@@ -68,7 +68,7 @@ test("options and contributions link to each other in the same tab", async ({ ex
     const nav = page.getByRole("navigation", { name: "页面导航" });
     const repo = nav.getByRole("link", { name: "项目代码" });
     await expect(repo).toBeInViewport();
-    await expect(repo).toHaveAttribute("href", "https://github.com/BilibiliSponsorBlock/plugin");
+    await expect(repo).toHaveAttribute("href", "https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition");
     await expect(repo).toHaveAttribute("target", "_blank");
     await nav.getByRole("link", { name: "设置" }).click();
     await expect(page).toHaveURL(`${base}/options/options.html`);

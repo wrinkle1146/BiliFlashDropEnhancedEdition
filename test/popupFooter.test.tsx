@@ -39,8 +39,7 @@ test("PopupFooter links only to current project resources with no retired upstre
 
         const hrefs = [...container.querySelectorAll("a[href]")].map((a) => a.getAttribute("href"));
         expect(hrefs).toEqual([
-            "https://github.com/BilibiliSponsorBlock/plugin",
-            "https://t.me/ReBiliSponsorBlock",
+            "https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition",
             "https://wiki.sponsor.ajay.app/w/Guidelines",
         ]);
         expect(hrefs.some((href) => /bsbsb\.top|hanyd|donate/i.test(href))).toBe(false);

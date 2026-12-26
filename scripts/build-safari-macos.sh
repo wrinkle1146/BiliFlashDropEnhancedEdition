@@ -10,7 +10,7 @@ if ! command -v xcrun >/dev/null 2>&1; then
 fi
 
 APP_NAME="${BSB_SAFARI_APP_NAME:-BiliFlashDropEnhancedEdition}"
-BUNDLE_ID="${BSB_SAFARI_BUNDLE_ID:-top.nkbe.BiliFlashDropEnhancedEdition}"
+BUNDLE_ID="${BSB_SAFARI_BUNDLE_ID:-io.github.wrinkle1146.BiliFlashDropEnhancedEdition}"
 PROJECT_DIR="${BSB_SAFARI_PROJECT_DIR:-safari}"
 
 npm run build:safari

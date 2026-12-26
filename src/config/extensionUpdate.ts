@@ -2,10 +2,9 @@ export type UpdateChannel = "stable";
 export type UpdateFrequency = "daily" | "weekly" | "monthly";
 export type UpdateStatus = "never" | "checking" | "success" | "unpublished" | "failed";
 
-export const EXTENSION_RELEASE_REPOSITORY = "BilibiliSponsorBlock/plugin";
+export const EXTENSION_RELEASE_REPOSITORY = "wrinkle1146/BiliFlashDropEnhancedEdition";
 export const EXTENSION_RELEASE_TAG_PREFIX = `https://github.com/${EXTENSION_RELEASE_REPOSITORY}/releases/tag/`;
 export const EXTENSION_UPDATE_ENDPOINTS = [
-    "https://nkbe.top/api/bilisponsorblock/update",
     `https://api.github.com/repos/${EXTENSION_RELEASE_REPOSITORY}/releases/latest`,
 ] as const;
 
@@ -14,7 +13,7 @@ export const EXTENSION_UPDATE_ENDPOINTS = [
  * before AMO review approves it, and Firefox users cannot install it from GitHub then.
  */
 export const AMO_ADDON_ID = "biliflashdrop-ee@wrinkle1146.github.io";
-export const AMO_LISTING_URL = "https://addons.mozilla.org/firefox/addon/biliflashdrop/";
+export const AMO_LISTING_URL = `https://addons.mozilla.org/firefox/addon/${encodeURIComponent(AMO_ADDON_ID)}/`;
 export const AMO_UPDATE_ENDPOINT = `https://addons.mozilla.org/api/v5/addons/addon/${encodeURIComponent(AMO_ADDON_ID)}/?app=firefox`;
 
 export type UpdateSource = "github" | "amo";

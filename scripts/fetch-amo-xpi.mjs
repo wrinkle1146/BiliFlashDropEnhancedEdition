@@ -6,7 +6,7 @@
  * ships the very file AMO signed instead of signing a second copy.
  *
  * Usage:
- *   node scripts/fetch-amo-xpi.mjs --addon-id biliflashdrop@nkbe.top --version 0.25.0 \
+ *   node scripts/fetch-amo-xpi.mjs --addon-id biliflashdrop-ee@wrinkle1146.github.io --version 0.25.0 \
  *     --output release-assets/FirefoxExtension.xpi [--timeout-minutes 20] [--interval-seconds 30]
  *
  * FIREFOX_API_KEY / FIREFOX_API_SECRET (AMO JWT credentials) are optional for

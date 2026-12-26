@@ -6,7 +6,7 @@ const key = "test-publishing-key-not-a-secret-1234567890";
 const version = "1.10.0";
 const release = {
     tagName: version,
-    url: `https://github.com/BilibiliSponsorBlock/plugin/releases/tag/${version}`,
+    url: `https://github.com/wrinkle1146/BiliFlashDropEnhancedEdition/releases/tag/${version}`,
     isDraft: false,
     isPrerelease: false,
 };
